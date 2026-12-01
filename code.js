@@ -582,9 +582,23 @@ const DB_ROW_ = {};    // "table|key" -> row object (or null)
 let CFG_LOADED_ = false;
 const CFG_MEMO_ = {};
 
-function props_() { return PropertiesService.getScriptProperties(); }
+function props_() {
+  try {
+    const sp = PropertiesService.getScriptProperties();
+    if (sp) return sp;
+  } catch (e) {}
+  throw new Error("Script Properties در دسترس نیست. این کد باید داخل پروژهٔ Apps Script (متصل به Google Sheet) اجرا شود.");
+}
 function scriptProp_(k) { try { return props_().getProperty(k) || ""; } catch (e) { return ""; } }
-function setScriptProp_(k, v) { try { props_().setProperty(k, String(v)); } catch (e) {} }
+function scriptPropStrict_(k) { const v = props_().getProperty(k) || ""; if (!v) throw new Error("کلید «" + k + "» در Script Properties نیست."); return v; }
+function setScriptProp_(k, v) {
+  const val = String(v == null ? "" : v);
+  props_().setProperty(k, val);          // throws if the service is unavailable — callers must know
+  const back = props_().getProperty(k) || "";
+  if (back !== val) throw new Error("ذخیره‌شدن «" + k + "» تأیید نشد (مقدار برگشتی خالی/متفاوت بود).");
+  return back;
+}
+function delScriptProp_(k) { try { props_().deleteProperty(k); } catch (e) {} }
 function cache_() { return CacheService.getScriptCache(); }
 function cacheGet_(k) { try { return cache_().get(k) || ""; } catch (e) { return ""; } }
 function cachePut_(k, v, ttl) { try { cache_().put(k, String(v), ttl || 300); } catch (e) {} }
@@ -857,6 +871,56 @@ function putEvent_(type, o) {
 let BOT_ID_MEMO_ = null;
 
 function botToken_() { return scriptProp_("BOT_TOKEN"); }
+// A token can arrive three ways: Script Property (normal), the BOT_TOKEN setting row
+// (fallback for when properties cannot be written), or an explicit argument.
+function normalizeToken_(v) { return String(v == null ? "" : v).replace(/[\s\u200c\u200f\u202a-\u202e]/g, "").replace(/^(?:bot)?/i, ""); }
+function tokenShapeOk_(v) { return /^\d{6,}:[A-Za-z0-9_-]{30,}$/.test(normalizeToken_(v)); }
+function resolveBotToken_() {
+  const a = normalizeToken_(scriptProp_("BOT_TOKEN"));
+  if (tokenShapeOk_(a)) return a;
+  const b = normalizeToken_(cfg_("BOT_TOKEN"));
+  if (tokenShapeOk_(b)) return b;
+  return "";
+}
+// Calls getMe with an explicit token (bypasses the normal resolve path)
+function telegramCallWith_(token, method, payload) {
+  const t = normalizeToken_(token);
+  if (!t) return { ok: false, description: "BOT_TOKEN_MISSING" };
+  try {
+    const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + t + "/" + method, {
+      method: "post", contentType: "application/json", payload: JSON.stringify(payload || {}), muteHttpExceptions: true
+    });
+    return JSON.parse(res.getContentText() || "{}");
+  } catch (e) { return { ok: false, description: String(e && e.message || e) }; }
+}
+// Validates and stores the token in Script Properties (setting row only as a fallback).
+// Throws with a clear Persian message; never reports "invalid token" for a storage problem.
+function setBotTokenStrict_(raw) {
+  const token = normalizeToken_(raw);
+  if (!token) throw new Error("توکن خالی است.");
+  if (!tokenShapeOk_(token)) {
+    throw new Error("فرمت توکن درست نیست. شکل درست: 123456789:AA… (عدد، دونقطه، ۳۵ نویسه). چیزی که رسید: " + token.slice(0, 12) + "…");
+  }
+  const me = telegramCallWith_(token, "getMe", {});
+  if (!me.ok) {
+    if (me.description === "BOT_TOKEN_MISSING") throw new Error("توکن به تابع نرسید.");
+    throw new Error("تلگرام این توکن را قبول نکرد: " + String(me.description || me.error_code || "unknown") + "\n(یعنی مشکل از ذخیره‌سازی نیست؛ توکن باطل شده یا اشتباه کپی شده.)");
+  }
+  let storedIn = "", storeErr = "";
+  try { setScriptProp_("BOT_TOKEN", token); storedIn = "Script Properties"; }
+  catch (e) {
+    storeErr = String(e.message || e);
+    // last resort: keep it in the Settings sheet so the bot still works
+    setCfg_("BOT_TOKEN", token);
+    storedIn = "Settings (Script Properties در دسترس نبود: " + storeErr.slice(0, 70) + ")";
+  }
+  const uname = String((me.result || {}).username || "");
+  // bookkeeping must never turn a successful save into an error message
+  try { if (uname) setCfg_("BOT_USERNAME", uname); } catch (e) { /* sheet not ready yet */ }
+  try { if (me.result && me.result.id) setScriptProp_("BOT_ID", String(me.result.id)); } catch (e) {}
+  return { ok: true, username: uname, id: (me.result || {}).id || "", storedIn: storedIn, token: token };
+}
+function maskToken_(t) { const s = normalizeToken_(t); const i = s.indexOf(":"); return i < 0 ? "—" : s.slice(0, Math.min(i + 4, 8)) + "…" + s.slice(-4); }
 function botUsername_() {
   const u = String(cfg_("BOT_USERNAME") || APP.BOT_USERNAME).replace(/^@/, "").trim();
   return u || APP.BOT_USERNAME;
@@ -895,8 +959,8 @@ function tg_(method, payload) {
 }
 // Multipart upload (payload may contain Blobs).
 function tgUpload_(method, payload) {
-  const token = botToken_();
-  if (!token) return { ok: false, description: "BOT_TOKEN missing" };
+  const token = resolveBotToken_();
+  if (!token) return { ok: false, description: "BOT_TOKEN_MISSING" };
   try {
     const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + method, { method: "post", payload: payload, muteHttpExceptions: true });
     const out = JSON.parse(res.getContentText() || "{}");
@@ -1066,8 +1130,8 @@ let TRANSPORT_HTTP_ = null;
 function setTransport_(fn) { TRANSPORT_HTTP_ = fn || null; }
 function callTelegram_(method, payload) {
   if (TRANSPORT_HTTP_) { try { return TRANSPORT_HTTP_(method, payload) || { ok: false, description: "no response" }; } catch (e) { return { ok: false, description: String(e && e.message || e) }; } }
-  const token = botToken_();
-  if (!token) return { ok: false, description: "BOT_TOKEN missing" };
+  const token = resolveBotToken_();
+  if (!token) return { ok: false, description: "BOT_TOKEN_MISSING" };
   try {
     const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + method, {
       method: "post", contentType: "application/json", payload: JSON.stringify(payload || {}), muteHttpExceptions: true
@@ -6446,6 +6510,7 @@ function onOpen() {
     SpreadsheetApp.getUi().createMenu("🎛 REX REMIX")
       .addItem("۱) ساخت دیتابیس", "setupProject")
       .addItem("۲) ثبت توکن ربات", "saveBotToken")
+      .addItem("🔎 بررسی توکن ربات", "tokenStatus")
       .addSeparator()
       .addItem("اتصال وب‌هوک", "connectWebhook")
       .addItem("بررسی وب‌هوک", "checkWebhook")
@@ -6463,7 +6528,11 @@ function onOpen() {
 function setupProject() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error("این تابع را از داخل یک Google Sheet اجرا کن.");
-  setScriptProp_("SPREADSHEET_ID", ss.getId());
+  try { setScriptProp_("SPREADSHEET_ID", ss.getId()); }
+  catch (e) {
+    throw new Error("شناسهٔ Sheet در Script Properties ذخیره نشد: " + String(e.message || e) +
+      "\nاین کد باید از داخل پروژهٔ Apps Script متصل به همین Sheet اجرا شود (Extensions → Apps Script).");
+  }
   ensureSheets_();
   loadCfg_();
   Object.keys(DEFAULTS).forEach(function (k) { if (!CFG_MEMO_[k] && CFG_MEMO_[k] !== 0) setCfg_(k, DEFAULTS[k]); });
@@ -6506,27 +6575,64 @@ function styleSheets_() {
     } catch (e) {}
   });
 }
+// «۲) ثبت توکن ربات» — the token is validated against the value you just typed
+// (not whatever was stored before), then written to Script Properties.
 function saveBotToken() {
   const ui = SpreadsheetApp.getUi();
-  const r = ui.prompt("توکن BotFather", "توکن ربات @" + cfg_("BOT_USERNAME") + " را وارد کن (فقط در Script Properties ذخیره می‌شود):", ui.ButtonSet.OK_CANCEL);
-  if (r.getSelectedButton() !== ui.Button.OK) return;
-  const token = String(r.getResponseText() || "").trim();
-  if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) { ui.alert("فرمت توکن درست نیست."); return; }
-  const me = tg_("getMe", {});
-  if (!me.ok) { ui.alert("توکن معتبر نیست: " + (me.description || "")); return; }
-  setScriptProp_("BOT_TOKEN", token);
-  const fresh = tg_("getMe", {});
-  if (fresh.ok && fresh.result.username) setCfg_("BOT_USERNAME", String(fresh.result.username));
-  ui.alert("✅ توکن ثبت شد: @" + ((fresh.result || {}).username || ""));
+  try {
+    let unameHint = "";
+    try { unameHint = String(cfg_("BOT_USERNAME") || ""); } catch (e) { unameHint = ""; }
+    const r = ui.prompt("توکن BotFather", "توکن ربات" + (unameHint ? " @" + unameHint : "") + " را وارد کن (فقط در Script Properties ذخیره می‌شود):", SpreadsheetApp.getUi().ButtonSet.OK_CANCEL);
+    if (r.getSelectedButton() !== SpreadsheetApp.getUi().Button.OK) return;
+    const out = setBotTokenStrict_(r.getResponseText());
+    ui.alert("✅ توکن ثبت شد.\n🤖 ربات: @" + (out.username || "—") + "\n🆔 " + String(out.id || "—") +
+      "\n🔑 " + maskToken_(out.token) + "\n💾 محل ذخیره: " + out.storedIn +
+      "\n\nقدم بعدی: Deploy به‌صورت Web app با دسترسی Anyone، بعد «اتصال وب‌هوک».");
+  } catch (e) {
+    ui.alert("❌ " + String((e && e.message) || e));
+  }
+}
+// Same operation from the editor (no spreadsheet UI needed); prints a masked result in the log.
+function saveBotTokenFromEditor() {
+  try {
+    const out = setBotTokenStrict_(Browser.inputBox("REX REMIX — توکن", "توکن BotFather را بچسبان:", Browser.Buttons.OK_CANCEL));
+    console.log("✅ BOT_TOKEN ذخیره شد (" + out.storedIn + ") برای @" + out.username + " — " + maskToken_(out.token));
+  } catch (e) { console.error("❌ " + String((e && e.message) || e)); }
+}
+// «🔎 بررسی توکن ربات» — says in plain words whether the stored token really works.
+function tokenStatus() {
+  const stored = botToken_();
+  const token = resolveBotToken_();
+  if (!token) { console.log("❌ هیچ توکنی ذخیره نشده. «۲) ثبت توکن ربات» را اجرا کن."); return { ok: false }; }
+  const me = telegramCallWith_(token, "getMe", {});
+  console.log(me.ok
+    ? "✅ توکن سالم است · @" + me.result.username + " · id=" + me.result.id + " · " + maskToken_(token) + (stored ? "" : " (از تب Settings خوانده شد)")
+    : "❌ توکن ذخیره شده ولی تلگرام قبولش نکرد: " + (me.description || me.error_code));
+  console.log("🔎 تشخیص:\n" + diagnoseToken_());
+  return { ok: !!me.ok, me: me };
+}
+// Explains, in plain words, why token operations fail.
+function diagnoseToken_() {
+  const out = [];
+  try { props_(); out.push("Script Properties: ✅ در دسترس"); }
+  catch (e) { out.push("Script Properties: ❌ " + e.message); }
+  if (!scriptProp_("SPREADSHEET_ID")) out.push("نکته: SPREADSHEET_ID ثبت نشده — «۱) ساخت دیتابیس» را از داخل Sheet اجرا کن.");
+  const t = resolveBotToken_();
+  out.push(t ? "توکن ذخیره‌شده: ✅ " + maskToken_(t) : "توکن ذخیره‌شده: ❌ خالی");
+  if (!t) return out.join("\n");
+  const me = telegramCallWith_(t, "getMe", {});
+  out.push(me.ok ? "getMe: ✅ @" + me.result.username : "getMe: ❌ " + (me.description || me.error_code || "—"));
+  return out.join("\n");
 }
 function connectWebhook() {
   const ui = SpreadsheetApp.getUi();
-  if (!botToken_()) { ui.alert("اول توکن را ثبت کن."); return; }
-  const r = ui.prompt("اتصال وب‌هوک", "URL وب‌اپ Deployشده که به /exec ختم می‌شود:", ui.ButtonSet.OK_CANCEL);
-  if (r.getSelectedButton() !== ui.Button.OK) return;
+  if (!resolveBotToken_()) { ui.alert("اول توکن را ثبت کن.\n\n" + diagnoseToken_()); return; }
+  const r = ui.prompt("اتصال وب‌هوک", "URL وب‌اپ Deployشده که به /exec ختم می‌شود:", SpreadsheetApp.getUi().ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== SpreadsheetApp.getUi().Button.OK) return;
   const url = String(r.getResponseText() || "").trim();
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url)) { ui.alert("URL باید با /exec تمام شود."); return; }
-  setScriptProp_("WEB_APP_URL", url);
+  try { setScriptProp_("WEB_APP_URL", url); }
+  catch (e) { ui.alert("URL ذخیره نشد: " + String(e.message || e)); return; }
   const sec = getWebhookSecret_();
   const finalUrl = url + "?ws=" + encodeURIComponent(sec);
   const out = tg_("setWebhook", {
@@ -6535,7 +6641,7 @@ function connectWebhook() {
     secret_token: sec
   });
   if (out.ok) ui.alert("✅ وب‌هوک وصل شد.\nحالا داخل ربات /start را بزن.");
-  else ui.alert("خطا: " + JSON.stringify(out));
+  else ui.alert("خطا در setWebhook:\n" + String(out.description || "") + "\n\n" + diagnoseToken_());
 }
 function getWebhookSecret_() {
   let sec = scriptProp_("WEBHOOK_SECRET");

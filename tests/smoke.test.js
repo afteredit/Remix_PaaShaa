@@ -109,7 +109,19 @@ function makeEnv() {
     getActiveSpreadsheet() { return ss; },
     openById() { return ss; },
     getActive() { return ss; },
-    getUi() { return { createMenu() { const m = { addItem() { return m; }, addSeparator() { return m; }, addToUi() {} }; return m; }, alert() {}, prompt() { return { getSelectedButton() { return "CANCEL"; }, getResponseText() { return ""; } }; } }; },
+    getUi() {
+      // ui.next holds {prompt:"…", alert:[]} so tests can drive the spreadsheet dialogs
+      const ui = env.ui;
+      return {
+        createMenu() { const m = { addItem() { return m; }, addSeparator() { return m; }, addToUi() {} }; return m; },
+        alert(msg) { ui.alerts.push(String(msg)); },
+        prompt(title, body) {
+          ui.prompts.push({ title: String(title), body: String(body) });
+          return { getSelectedButton() { return ui.answer == null ? "CANCEL" : "OK"; }, getResponseText() { return ui.answer == null ? "" : String(ui.answer); } };
+        },
+        ButtonSet: { OK_CANCEL: "OK_CANCEL" }, Button: { OK: "OK" }
+      };
+    },
     toast() {}
   };
   const DriveApp = {
@@ -121,6 +133,7 @@ function makeEnv() {
   const content = (s) => ({ getContentText: () => s, getResponseCode: () => 200, _s: s });
   const UrlFetchApp = {
     fetch(url, opts) {
+      (env.fetchUrls = env.fetchUrls || []).push(String(url));
       const m = String(url).match(/\/bot[^/]+\/(\w+)$/);
       const method = m ? m[1] : "fetch";
       let payload = {};
@@ -130,7 +143,7 @@ function makeEnv() {
     }
   };
   const PropertiesService = {
-    getScriptProperties() { return { getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = String(v); } }; },
+    getScriptProperties() { return { getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }; },
     getDocumentProperties() { return this.getScriptProperties(); }
   };
   const CacheService = { getScriptCache() { return { get: (k) => (cache[k] === undefined ? null : cache[k]), put: (k, v) => { cache[k] = String(v); }, remove: (k) => { delete cache[k]; } }; } };
@@ -152,7 +165,7 @@ function makeEnv() {
   };
   sandbox.globalThis = sandbox;
   const env = {
-    sheets, props, cache, drives, sandbox, onTelegram: null,
+    sheets, props, cache, drives, sandbox, onTelegram: null, ui: { answer: null, prompts: [], alerts: [] },
     setTelegram(fn) { this.onTelegram = fn; }
   };
   sandbox.__errors = [];
@@ -191,7 +204,10 @@ function makeBot(env) {
     onTelegram(method, p) {
       const ok = (result) => ({ ok: true, result });
       switch (method) {
-        case "getMe": return ok({ id: 777000, is_bot: true, username: "REXREMIX_BOT" });
+        case "getMe":
+          // the fake API recognises exactly one token, like the real one
+          if (bot.tokenOverride === "reject") return { ok: false, error_code: 401, description: "Unauthorized" };
+          return ok({ id: 777000, is_bot: true, username: "REXREMIX_TEST_BOT" });
         case "sendMessage": case "editMessageText": case "sendPhoto": case "editMessageCaption": case "editMessageMedia": {
           const mid = method === "sendMessage" || method === "sendPhoto" ? ++msgId : (p.message_id || ++msgId);
           sent.push({ method, chat: String(p.chat_id), text: p.text || p.caption || "", kb: p.reply_markup, mid });
@@ -541,7 +557,53 @@ assert.ok(/شناسه، نام یا آیدی/.test(bot.lastText(900)), "legacy x
 send(sandbox, admin, "111");
 assert.ok(/نتیجه|👤/.test(bot.lastText(900)), "user search answers with a result");
 
-// 24) anti-fraud: a download burst marks the track and drops its trend weight
+// 24) token setup: the dialog validates the token you typed (this used to fail with
+//     "BOT_TOKEN missing" because getMe ran before the token was stored)
+const goodTok = "123456789:AAHk9xyzQwErTyUiOpAsDfGhJkLzXcVbNm0";
+env.ui.alerts.length = 0; env.ui.prompts.length = 0; env.ui.answer = goodTok;
+env.fetchUrls = [];
+sandbox.__call("saveBotToken");
+assert.ok(env.fetchUrls.length > 0 && env.fetchUrls.every((u) => u.indexOf("/bot" + goodTok + "/") > 0),
+  "getMe was called with the token just typed");
+assert.ok(/توکن ثبت شد/.test(String(env.ui.alerts.slice(-1)[0] || "")), "token dialog accepted a valid token: " + env.ui.alerts.slice(-1)[0]);
+assert.strictEqual(sandbox.__call("scriptProp_", "BOT_TOKEN"), goodTok, "token stored in Script Properties");
+assert.strictEqual(String(sandbox.__call("cfg_", "BOT_USERNAME")), "REXREMIX_TEST_BOT", "bot username read from getMe");
+// a pasted token with stray spaces / a "bot" prefix still works
+env.ui.alerts.length = 0; env.ui.answer = "  bot" + goodTok + "\n";
+sandbox.__call("saveBotToken");
+assert.ok(/توکن ثبت شد/.test(String(env.ui.alerts.slice(-1)[0] || "")), "token is normalised (spaces, bot prefix)");
+// a rejected token reports Telegram's own reason, not a storage error
+env.ui.alerts.length = 0; env.ui.answer = "123456789:INVALIDtokenvalue000000000000000000";
+bot.tokenOverride = "reject";
+sandbox.__call("saveBotToken");
+bot.tokenOverride = null;
+const badMsg = String(env.ui.alerts.slice(-1)[0] || "");
+assert.ok(/قبول نکرد|Unauthorized/.test(badMsg), "invalid token explains Telegram's rejection: " + badMsg);
+assert.ok(!/BOT_TOKEN missing/.test(badMsg), "no misleading 'BOT_TOKEN missing' for a bad token");
+// malformed token is caught before any network call
+env.ui.alerts.length = 0; env.ui.answer = "abc";
+sandbox.__call("saveBotToken");
+assert.ok(/فرمت/.test(String(env.ui.alerts.slice(-1)[0] || "")), "malformed token is rejected locally");
+// the real token still works for API calls afterwards
+assert.ok(sandbox.__call("resolveBotToken_") === goodTok, "resolver returns the stored token");
+assert.ok(sandbox.__call("telegramCallWith_", goodTok, "getMe", {}).ok, "explicit-token getMe works");
+// the exact reported bug: nothing stored yet (or a corrupt value) and the user types a good token
+sandbox.__call("delScriptProp_", "BOT_TOKEN");
+assert.strictEqual(sandbox.__call("resolveBotToken_"), "", "no stored token at start of this case");
+assert.ok(/BOT_TOKEN|توکن/.test(sandbox.__call("diagnoseToken_")), "diagnosis explains the missing token");
+env.ui.alerts.length = 0; env.ui.answer = goodTok;
+sandbox.__call("saveBotToken");
+assert.ok(/توکن ثبت شد/.test(String(env.ui.alerts.slice(-1)[0] || "")), "saving works when nothing was stored before");
+assert.strictEqual(sandbox.__call("resolveBotToken_"), goodTok, "token resolvable right after saving");
+// a corrupt stored value must not break the dialog either
+sandbox.__call("setScriptProp_", "BOT_TOKEN", "garbage-token");
+env.ui.alerts.length = 0; env.ui.answer = goodTok;
+sandbox.__call("saveBotToken");
+assert.ok(/توکن ثبت شد/.test(String(env.ui.alerts.slice(-1)[0] || "")), "a corrupt stored token does not block a new one");
+const diag = sandbox.__call("diagnoseToken_");
+assert.ok(/Script Properties: ✅/.test(diag) && /getMe: ✅/.test(diag), "diagnosis is readable");
+
+// 25) anti-fraud: a download burst marks the track and drops its trend weight
 const burst = sandbox.__call("listTracks_", { mode: "newest" })[0];
 for (let i = 0; i < 130; i++) sandbox.__call("fraudAuditDownload_", "5" + i, burst);
 
@@ -550,7 +612,7 @@ assert.ok(lvl >= 2, "burst flagged (" + lvl + ")");
 assert.ok(sandbox.__call("fraudWeight_", burst.track_id) < 1, "flagged track is down-weighted in ranking");
 assert.ok(bot.sent.some((s) => s.chat === "900" && /ترافیک مصنوعی/.test(s.text)), "admins warned about the burst");
 
-// 25) screen sweep: every public/studio/control screen renders without throwing
+// 26) screen sweep: every public/studio/control screen renders without throwing
 const adminCtx = { userId: "900", chatId: "900", isCb: false, messageId: 0, msg: {}, text: "", inlineId: null };
 const remCtx = { userId: "222", chatId: "222", isCb: false, messageId: 0, msg: {}, text: "", inlineId: null };
 const lisCtx = { userId: "111", chatId: "111", isCb: false, messageId: 0, msg: {}, text: "", inlineId: null };
