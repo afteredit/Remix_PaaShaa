@@ -2,10 +2,9 @@
   "name": "rex-remix-bot",
   "version": "1.0.0",
   "private": true,
-  "description": "REX REMIX — central Telegram remix discovery & distribution bot for Google Apps Script + Google Sheets",
+  "description": "REX REMIX — central Telegram remix discovery & distribution bot (single-file Apps Script bot for Google Sheets)",
   "scripts": {
-    "build": "node tools/build.js",
-    "check": "node tools/build.js --check-only",
+    "check": "node --check code.js",
     "test": "npm run check && node tests/smoke.test.js"
   },
   "engines": {

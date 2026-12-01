@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Smoke test for REX REMIX.
- *  - builds the bundle from src/
+ *  - loads the single-file bot (code.js at the repository root)
  *  - runs it in a vm with fake Google Apps Script services (Spreadsheet, Properties,
  *    Cache, Lock, Utilities, Drive...) and a fake Telegram Bot API
  *  - drives real user journeys (discover, remixer onboarding, channel connect, wizard,
@@ -13,9 +13,9 @@ const vm = require("vm");
 const assert = require("assert");
 
 const ROOT = path.resolve(__dirname, "..");
-const BUNDLE = path.join(ROOT, "dist", "appsscript.js");
+const BUNDLE = path.join(ROOT, "code.js");
 if (!fs.existsSync(BUNDLE)) {
-  console.error("run `npm run build` first");
+  console.error("code.js is missing at the repository root");
   process.exit(1);
 }
 
@@ -509,7 +509,7 @@ click(sandbox, listener, "q:deadbeef:midnigt%20drive");
 assert.ok(/منقضی/.test(bot.texts(111)), "forged popular search is rejected");
 
 // 22) audit: no plain esc( / no missing table keys / every emitted callback handled
-const bundle = fs.readFileSync(path.join(__dirname, "..", "dist", "appsscript.js"), "utf8");
+const bundle = fs.readFileSync(path.join(__dirname, "..", "code.js"), "utf8");
 assert.ok(!/[^_\w]esc\(/.test(bundle), "no un-suffixed esc() calls in the bundle");
 const tKeys = new Set(Object.keys(sandbox.T).map((k) => k));
 const used = new Set((bundle.match(/\bT\.[A-Z][A-Z0-9_]*/g) || []).map((x) => x.slice(2)));
