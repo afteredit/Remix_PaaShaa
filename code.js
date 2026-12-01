@@ -1,14 +1,15 @@
 /**
  * Flora Bot (فلورا بات) — Music Release Platform on Google Apps Script + Google Sheets
- * بات مستقل؛ رمزها به‌صورت salt + hash ذخیره می‌شوند، نه متن خام.
+ * ریمیکس پاشا — نسخهٔ بی‌رمز: ثبت‌نام/ورود/بازیابی رمز حذف شده‌اند و حساب هر کاربر
+ * با شناسهٔ تلگرام شناخته می‌شود. سه پنل: 🛡 مالک، 🎧 ریمیکس پاشا، 👤 کاربر.
  * SPDX-License-Identifier: GPL-3.0-only (see LICENSE.txt).
  * دادهٔ استان/شهر ایران برگرفته از sajaddp/list-of-cities-in-Iran (GPL-3.0):
  * https://github.com/sajaddp/list-of-cities-in-Iran
  *
- * نسخه: 1.0.0 — گردش‌کار توزیع ریمیکس و تیکت پشتیبانی
+ * نسخه: 1.1.0 — انتشار سریع ریمیکس + سه پنل (مالک/ریمیکس پاشا/کاربر)، بدون رمز
  */
 const APP = {
-  VERSION: "1.0.0",
+  VERSION: "1.1.0",
   TZ: "Asia/Tehran",
   SHEETS: {
     SETTINGS: "Settings", USERS: "Users", SESSIONS: "Sessions", STARTS: "Starts",
@@ -138,8 +139,8 @@ const DEFAULT_SETTINGS = {
   CONNECTED_CHANNELS_MODE: "optional", // optional | required — اجباری‌کردن اتصال کانال
   CC_BANNER_ON_CONNECT: "true", // بنر تبلیغاتی هنگام وصل‌شدن هر کانال خودش هم پست شود
   CONNECTED_CHANNELS_MAX: "3", CC_PROMO_MESSAGE: "true", CC_ADVERTISE: "true",
-  WELCOME_TEXT: "🎧 به مرکز ریمیکس خوش آمدی. عضویت در کانال‌های اجباری را کامل کن؛ نیازی به ثبت‌نام نیست.",
-  REG_DONE_TEXT: "✅ ثبت‌نام کامل شد.",
+  WELCOME_TEXT: "🎧 به مرکز ریمیکس خوش آمدی. عضویت در کانال‌های اجباری را کامل کن؛ ثبت‌نام و رمز لازم نیست.",
+  REG_DONE_TEXT: "✅ حسابت ساخته شد.",
   FJ_ENABLED: "true",
   FJ_TEXT: "🚸 برای استفاده از ریمیکس‌ها، ابتدا در کانال‌های الزامی زیر عضو شو و بعد «بررسی عضویت» را بزن.",
   REACTION_GATE_ENABLED: "false",
@@ -789,6 +790,11 @@ const POST_LINK_PLATFORMS = [
 const MSG = {
   fa: {
     BTN_REGISTER: "🟡 ثبت‌نام / ورود", BTN_FORGOT: "🆘 فراموشی رمز", BTN_SUPPORT: "📞 پشتیبانی",
+    NO_AUTH_NEEDED: "✅ نیازی به ثبت‌نام، ورود یا رمز نیست؛ پروفایلت با همین حساب تلگرام شناخته می‌شود.",
+    PANEL_OWNER_BTN: "🛡 پنل مالک", PANEL_REMIX_BTN: "🎧 پنل ریمیکس پاشا",
+    PANEL_SWITCHED_OWNER: "🛡 پنل مالک باز شد. از این‌جا پنل‌ها، مالکیت محتوا، بررسی ارسال‌ها، تیم و تنظیمات را مدیریت کن.",
+    PANEL_SWITCHED_REMIX: "🎧 پنل ریمیکس پاشا باز شد. برای انتشار، دکمهٔ «➕ انتشار ریمیکس جدید» را بزن.",
+    PANEL_DENIED: "⛔ این پنل برای نقش تو باز نیست.",
     BTN_SEND_MUSIC: "🎵 ارسال موزیک", BTN_SEND_ALBUM: "🎼 ارسال آلبوم", BTN_COMING_SOON: "⏳ Coming Soon", BTN_FREESTYLE: "🎤 فری‌استایل",
     BTN_MY_WORKS: "📚 آثار من", BTN_MY_STATS: "📊 آمار آثار", BTN_PROFILE: "👤 پروفایل", BTN_LOGOUT: "🚪 خروج", BTN_CANCEL: "❌ لغو",
     BTN_MY_CHANNELS: "📢 کانال‌های من", BTN_PREV_STEP: "⬅️ مرحلهٔ قبل", BTN_SEARCH_WORKS: "🔍 جست‌وجوی آثار",
@@ -875,7 +881,7 @@ const MSG = {
     BTN_SEND_PHONE: "📱 ارسال شماره من", BTN_TRY_JOIN: "✅ بررسی عضویت", BTN_BACK: "⬅️ بازگشت",
     BACK: "⬅️ بازگشت", HOME: "🏠 منو", READY: "آماده‌ام", YES: "✅ بله، ثبت کن", NO: "❌ نه، بازگرد",
     CONFIRM: "تأیید", DELETE: "🗑 حذف", EDIT: "✏️ ویرایش", RETRY: "🔁 تلاش دوباره", RELOAD: "🔁 بازخوانی",
-    LOGIN_NEEDED: "برای استفاده از مرکز ریمیکس نیازی به ثبت‌نام نیست؛ عضویت کانال‌های اجباری را کامل کن.",
+    LOGIN_NEEDED: "برای این بخش باید حسابت در بات ثبت شده باشد؛ یک‌بار /start را بزن (بدون رمز و شماره).",
     NOT_SETUP: "⚫🟡 بات هنوز راه‌اندازی نشده؛ مدیر باید /claim را اجرا کند.",
     SENT_PHONE_PROMPT: "🟡 برای ورود یا ثبت‌نام، شماره‌ات را با دکمهٔ رسمی تلگرام بفرست.\nاگر شماره از قبل ثبت شده باشد، مستقیم رمز ورود را می‌پرسم.",
     PHONE_BUTTON_ONLY: "❌ شماره را با دکمهٔ «📱 ارسال شماره من» بفرست.",
@@ -915,7 +921,7 @@ const MSG = {
     PW_SET: "✅ رمز جدید ثبت شد؛ حالا با شماره و رمز جدید وارد شو.",
     FORGOT_PW_PROMPT: "رمز جدید را بفرست (حداقل ۶ کاراکتر):",
     MENU_TITLE: "🎵 منوی اصلی\nاز گزینه‌های زیر استفاده کن:", ADMIN_MENU_TITLE: "🎛 پنل مدیریت فلورا بات",
-    ADMIN_AUTH_NEEDED: "برای بازشدن پنل مدیریت، با همین حساب Telegram ثبت‌نام یا وارد شو.",
+    ADMIN_AUTH_NEEDED: "برای بازشدن پنل مدیریت با همین حساب Telegram، دکمهٔ پنل را بزن (رمز لازم نیست).",
     ADMIN_ALREADY: "قبلاً مدیر هستی.", ADMIN_CLAIM_BAD: "کد مدیریت درست نیست.", ADMIN_CLAIM_OK: "✅ پنل مدیریت فعال شد.",
     ADMIN_CLAIM_EXISTS: "یک مدیر قبلاً فعال شده است؛ برای افزودن مدیر جدید از پنل «🛡 دسترسی مدیران» استفاده کن.",
     ADMIN_BLOCKED: "⛔ حساب مدیر مسدود است؛ برای پیگیری با مدیر اصلی تماس بگیر.",
@@ -1116,6 +1122,11 @@ const MSG = {
   },
   en: {
     BTN_REGISTER: "🟡 Register / Login", BTN_FORGOT: "🆘 Forgot password", BTN_SUPPORT: "📞 Support",
+    NO_AUTH_NEEDED: "✅ No sign-up, login, or password is needed; your profile is linked to this Telegram account.",
+    PANEL_OWNER_BTN: "🛡 Owner panel", PANEL_REMIX_BTN: "🎧 Remix Paashaa panel",
+    PANEL_SWITCHED_OWNER: "🛡 Owner panel opened. Manage panels, content ownership, review queue, team and settings here.",
+    PANEL_SWITCHED_REMIX: "🎧 Remix Paashaa panel opened. Tap «➕ Publish new remix» to start.",
+    PANEL_DENIED: "⛔ This panel is not available for your role.",
     BTN_SEND_MUSIC: "🎵 Submit track", BTN_SEND_ALBUM: "🎼 Submit album", BTN_COMING_SOON: "⏳ Coming Soon", BTN_FREESTYLE: "🎤 Freestyle",
     BTN_MY_WORKS: "📚 My works", BTN_MY_STATS: "📊 My stats", BTN_PROFILE: "👤 Profile", BTN_LOGOUT: "🚪 Log out", BTN_CANCEL: "❌ Cancel",
     BTN_MY_CHANNELS: "📢 My channels", BTN_PREV_STEP: "⬅️ Previous step", BTN_SEARCH_WORKS: "🔍 Search works",
@@ -1201,7 +1212,7 @@ const MSG = {
     BTN_SEND_PHONE: "📱 Send my number", BTN_TRY_JOIN: "✅ Check membership", BTN_BACK: "⬅️ Back",
     BACK: "⬅️ Back", HOME: "🏠 Menu", READY: "Ready", YES: "✅ Yes, submit", NO: "❌ No, go back",
     CONFIRM: "Confirm", DELETE: "🗑 Delete", EDIT: "✏️ Edit", RETRY: "🔁 Retry", RELOAD: "🔁 Reload",
-    LOGIN_NEEDED: "No account is required for the Remix Hub; join the required channels to continue.",
+    LOGIN_NEEDED: "This section needs a bot profile; send /start once (no password or phone number).",
     NOT_SETUP: "⚫🟡 The bot is not set up yet; the admin must run /claim.",
     SENT_PHONE_PROMPT: "🟡 Please share your number with the official Telegram button to log in or register.\nIf the number is already registered, I will ask for your password.",
     PHONE_BUTTON_ONLY: "❌ Please use the «📱 Send my number» button.",
@@ -1241,7 +1252,7 @@ const MSG = {
     PW_SET: "✅ New password saved; please log in.",
     FORGOT_PW_PROMPT: "Send your new password (at least 6 characters):",
     MENU_TITLE: "🎵 Main menu\nUse the buttons below:", ADMIN_MENU_TITLE: "🎛 Flora Bot admin panel",
-    ADMIN_AUTH_NEEDED: "Please register or log in with this Telegram account to open the admin panel.",
+    ADMIN_AUTH_NEEDED: "Tap the panel button to open the admin panel with this Telegram account (no password needed).",
     ADMIN_ALREADY: "You are already an admin.", ADMIN_CLAIM_BAD: "Wrong admin code.", ADMIN_CLAIM_OK: "✅ Admin access enabled.",
     ADMIN_CLAIM_EXISTS: "An admin already exists; add more admins from «🛡 Admin access».",
     ADMIN_BLOCKED: "⛔ This admin account is blocked; contact the owner.",
@@ -1534,6 +1545,7 @@ function setupProject() {
   ensureV014Settings_();
   ensureV015RemixSchema_();
   ensureV016MembershipOnly_();
+  ensureV017NoPasswords_();
   try { getSubscriptionPlans_(); } catch (e) {}
   try { ensureLegacyDestinationsMigrated_(); } catch (e) {}
   if (!getSetting_("CLAIM_CODE")) setSetting_("CLAIM_CODE", generateClaimCode_());
@@ -1618,6 +1630,27 @@ function ensureV016MembershipOnly_() {
     }
     props.setProperty("V016_MEMBERSHIP_ONLY", "1");
   } catch (e) { console.warn("ensureV016MembershipOnly_: " + (e && e.message || e)); }
+}
+// ── ۰.۱۷: حذف ثبت‌نام/ورود/رمز ──
+// دسترسی کاربر فقط با شناسهٔ تلگرام است؛ رمز و کد دومرحله‌ای از حساب‌ها پاک می‌شوند
+// تا نه پرسیده شوند و نه در جایی باقی بمانند.
+function ensureV017NoPasswords_() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty("V017_PASSWORDLESS") === "1") return;
+    const sh = getSheet_(APP.SHEETS.USERS);
+    const last = sh.getLastRow();
+    if (last >= 2) {
+      // فقط رمز و کد دومرحله‌ای؛ بقیهٔ ستون‌ها (active/blocked/meta) دست نمی‌خورند.
+      const ranges = [[USER_COL.passSalt, USER_COL.passHash], [USER_COL.gateSalt, USER_COL.gateHash],
+        [USER_COL.gateUntil, USER_COL.gateUntil], [USER_COL.gateEnabled, USER_COL.gateEnabled]];
+      ranges.forEach(function(cols) {
+        try { sh.getRange(2, cols[0], last - 1, Math.max(1, cols[1] - cols[0] + 1)).clearContent(); } catch (e) {}
+      });
+    }
+    try { resetRuntimeCaches_(); } catch (e) {}
+    props.setProperty("V017_PASSWORDLESS", "1");
+  } catch (e) { console.warn("ensureV017NoPasswords_: " + (e && e.message || e)); }
 }
 function ensureV013Schema_() {
   try {
@@ -2076,7 +2109,7 @@ function deleteUserCascade_(userId, options) {
   const subIds = subs.map(function(s) { return s.id; });
   const drafts = getMusicDrafts_().filter(function(d) { return String(d.userId) === uid; });
   const draftIds = drafts.map(function(d) { return d.draftId; });
-  const userChannelIds = getUserConnectedChannels_(uid).map(function(c) { return String(c.channelId); });
+  const userChannelIds = getConnectedChannelsForUser_(uid).map(function(c) { return String(c.channelId || c.chatId); });
   deleteRowsByKey_(APP.SHEETS.CREDITS, 1, subIds);
   deleteRowsByKey_(APP.SHEETS.MEDIA, 1, subIds);
   // رسانهٔ پیش‌نویس در DraftMedia است، نه MusicMedia؛ قبلاً این ردیف‌ها یتیم می‌ماندند.
@@ -2117,7 +2150,15 @@ function touchUser_(userId) {
   setUserField_(id, "lastSeen", new Date());
   cache.put(key, "1", 60);
 }
-function isLoggedIn_(userId) { const s = getSession_("AUTH:" + userId); return !!(s && s.state === "ON"); }
+// ۰.۱۷: «ورود» یعنی حساب تلگرام کاربر ثبت شده و فعال است — نه رمز.
+// قبلاً این تابع به نشست AUTH (پس از رمز) وابسته بود و هر کاربر تازه بدون رمز «واردنشده» می‌ماند.
+function isLoggedIn_(userId) {
+  const id = String(userId || "");
+  if (!id) return false;
+  const u = getUserById_(id);
+  if (!u || u.blocked || u.active === false) return false;
+  return true;
+}
 function loginUser_(userId) { setSession_("AUTH:" + userId, "ON", {}); }
 function logoutUser_(userId) { clearSession_("AUTH:" + userId); }
 
@@ -2220,9 +2261,29 @@ function getAdminRecord_(userId) {
   return record || null;
 }
 function isAdmin_(userId) { return !!getAdminRecord_(userId); }
+// ۰.۱۷: رمز حذف شده؛ «احراز هویت مدیر» یعنی نشست مدیریت همین چند ساعت باز باشد،
+// نه اینکه رمز پرسیده شود. مالک/مدیر هم با شناسهٔ تلگرام شناخته می‌شود.
 function isAdminAuthenticated_(userId) {
-  const id = String(userId); const user = getUserById_(id);
-  return !!(isAdmin_(id) && user && user.active && !user.blocked && isLoggedIn_(id));
+  const id = String(userId);
+  if (!isAdmin_(id)) return false;
+  const records = getAdminAccessRecords_().filter(function(r) { return r.userId === id; });
+  if (records.some(function(r) { return !r.active; })) return false;
+  const user = getUserById_(id);
+  if (user && (user.blocked || !user.active)) return false;
+  return !isAdminSessionStale_(id);
+}
+// پنل مالک (سازندهٔ بات = ADMIN_IDS) و همکارانی که با نقش «full» اضافه شده‌اند.
+function isOwnerPanel_(userId) {
+  const id = String(userId);
+  if (getLegacyAdminIds_().indexOf(id) >= 0) return true;
+  const rec = getAdminAccessRecords_().find(function(r) { return r.userId === id && r.active; });
+  return !!(rec && String(rec.role) === "full");
+}
+// پنل «ریمیکس پاشا» = هر مدیر غیرمالکِ فعال با دسترسی انتشار.
+function isRemixPanel_(userId) {
+  const id = String(userId);
+  if (isOwnerPanel_(id)) return false;
+  return isAdmin_(id) && hasAdminPermission_(id, "submissions");
 }
 // CacheService حداکثر ۶ ساعت TTL دارد؛ قبلاً آستانه ۱۲ ساعت روی کش گذاشته شده بود و
 // عملاً هرگز منقضی نمی‌شد. حالا زمان ورود مدیر در ردیف نشست (Sessions) ذخیره می‌شود.
@@ -2259,12 +2320,21 @@ function clearFailedLogin_(userId) {
 function requireAdminAuthentication_(chatId, userId, prefix) {
   const id = String(userId); const targetChat = String(chatId || id);
   if (!isAdmin_(id)) { sendEntryCard_(targetChat); return false; }
-  const user = getUserById_(id);
+  let user = getUserById_(id);
+  if (!user) { try { ensureUserAccount_(identityAsFrom_(id), targetChat); user = getUserById_(id); } catch (e) {} }
   if (user && user.blocked) { sendMessage_(targetChat, t_(id, "ADMIN_BLOCKED")); return false; }
   if (user && !user.active) { sendMessage_(targetChat, t_(id, "ADMIN_INACTIVE")); return false; }
-  setSession_("M:" + id, "START_AFTER_LOGIN", { action: "admin_panel" });
-  sendEntryCard_(targetChat, prefix || t_(id, "ADMIN_AUTH_NEEDED"));
+  // ۰.۱۷: رمز/ورود لازم نیست؛ نشست مدیریت خودکار باز/تمدید می‌شود.
+  touchAdminSession_(id);
+  adminEntry_(targetChat, id);
   return false;
+}
+// ساخت حداقلیِ شیء «from» تلگرام وقتی فقط شناسه را داریم (مثلاً مدیر در پنل).
+function identityAsFrom_(userId) {
+  const id = String(userId);
+  const ident = getIdentity_(id) || {};
+  const base = getUserById_(id) || {};
+  return { id: Number(id) || id, first_name: ident.firstName || base.firstName || "", last_name: ident.lastName || base.lastName || "", username: String(ident.username || base.username || "").replace(/^@/, "") || undefined };
 }
 function hasAdminPermission_(userId, permission) {
   const record = getAdminRecord_(userId); if (!record) return false;
@@ -2302,6 +2372,7 @@ function adminPermissionForCallback_(data) {
   if (d.indexOf("vipx:") === 0 || d.indexOf("rxpay:") === 0) return "settings";
   if (d.indexOf("rxadm:") === 0 || d.indexOf("so:") === 0) return "submissions";
   if (d.indexOf("pch:") === 0) return "channel";
+  if (d.indexOf("rxfast:") === 0) return "submissions";
   // داشبورد ۰.۱۴: دسترسی هر دسته با بخش مربوطه سنجیده می‌شود
   if (d === "d:home" || d === "d:sea" || d === "d:set:hub" || d === "d:set:all:0" || d.indexOf("d:set:all:") === 0) return "";
   if (d === "d:set:g:pub" || d === "d:set:g:ch") return "channel";
@@ -2322,6 +2393,7 @@ function adminPermissionForState_(state, stateData) {
   if (s.indexOf("ADM_BROADCAST_") === 0) return "broadcast";
   if (s.indexOf("ADM_ADMIN_") === 0) return "admins";
   if (s === "ADM_POST_TIME" || s === "ADM_SUB_SEARCH" || s === "ADM_REMIX_SEED") return "submissions";
+  if (s.indexOf("RXFAST_") === 0) return "submissions";
   if (s.indexOf("ADM_REMIX_") === 0) return "submissions";
   if (s === "ADM_REACTION_SEED" || s === "ADM_REACTION_CHANNEL" || s === "ADM_REACTION_CONFIG") return "settings";
   // ویرایش دستی اثر (متن‌ها و رسانه‌ها) بخشی از گردش کار ارسال‌هاست
@@ -2686,30 +2758,50 @@ function handleJoinCallback_(cb) {
 // ───────────────────────── منوها ─────────────────────────
 function userKeyboard_(uid) {
   const lang = userLang_(uid);
-  return { keyboard: [
-    [{ text: tr_("BTN_REMIXES", null, lang) }],
-    [{ text: tr_("BTN_REMIX_CHANNEL", null, lang) }],
-    [{ text: tr_("BTN_SUPPORT", null, lang) }],
-    [{ text: tr_("BTN_ABOUT", null, lang) }]
-  ], resize_keyboard: true, is_persistent: true };
+  // ۰.۱۷: ورود/ثبت‌نام/رمز حذف شده‌اند. هر کاربر پنل خودش را دارد و مدیرها
+  // دکمهٔ پنل‌ها را می‌بینند (مالک: دو پنل · ریمیکس پاشا: پنل انتشار).
+  const rows = [];
+  if (isAdmin_(uid)) {
+    if (isOwnerPanel_(uid)) rows.push([{ text: "🛡 پنل مالک" }, { text: "🎧 پنل ریمیکس پاشا" }]);
+    else rows.push([{ text: "🎧 پنل ریمیکس پاشا" }]);
+  }
+  rows.push([{ text: tr_("BTN_PROFILE", null, lang) }]);
+  rows.push([{ text: tr_("BTN_REMIXES", null, lang) }]);
+  rows.push([{ text: tr_("BTN_REMIX_CHANNEL", null, lang) }]);
+  rows.push([{ text: tr_("BTN_SUPPORT", null, lang) }]);
+  rows.push([{ text: tr_("BTN_ABOUT", null, lang) }]);
+  return { keyboard: rows, resize_keyboard: true, is_persistent: true };
 }
 function entryKeyboard_(uid) {
-  const lang = userLang_(uid);
-  return { keyboard: [
-    [{ text: lang === "en" ? "🔐 Admin authentication" : "🔐 احراز هویت مدیر" }],
-    [{ text: t_(uid, "BTN_FORGOT") }, { text: t_(uid, "BTN_CANCEL") }]
-  ], resize_keyboard: true, is_persistent: true };
+  // رمز و بازیابی رمز حذف شده‌اند؛ این کیبورد فقط منوی مدیر و منوی کاربر را نشان می‌دهد.
+  return adminKeyboard_(uid);
 }
-function adminKeyboard_() {
-  // نسخهٔ ۰.۱۴: منوی اصلی فقط ۸ دسته دارد؛ بقیهٔ امکانات داخل زیرمنوهای شیشه‌ای‌اند.
-  // دکمه‌های قدیمی همچنان در ADMIN_MENU_BUTTON_TEXTS_ / handleAdminMenuMessage_ پشتیبانی می‌شوند
-  // تا کیبوردهای قدیمیِ ذخیره‌شده در چت مدیر نشکنند.
+function ownerPanelKeyboard_(uid) {
+  // 🛡 پنل مالک: مدیریت پنل‌ها، مالکیت محتوا، بررسی/تأیید، تیم و تنظیمات.
+  // فقط مالک (ADMIN_IDS) و مدیر با نقش «full» این را می‌بینند.
   return { keyboard: [
+    [{ text: "🎧 پنل ریمیکس پاشا" }, { text: "🏠 منوی کاربر" }],
     [{ text: "🎵 مدیریت موزیک" }, { text: "📡 کانال‌ها" }],
     [{ text: "👥 کاربران" }, { text: "💎 اشتراک و پرداخت" }],
     [{ text: "📣 تبلیغات و پیام‌رسانی" }, { text: "💬 پشتیبانی" }],
-    [{ text: "📊 آمار و گزارش" }, { text: "⚙️ تنظیمات سیستم" }]
+    [{ text: "📊 آمار و گزارش" }, { text: "🛡 دسترسی مدیران" }],
+    [{ text: "⚙️ تنظیمات سیستم" }]
   ], resize_keyboard: true, is_persistent: true };
+}
+// 🎧 پنل ریمیکس پاشا: کار روزمرهٔ انتشار + پول/کاربر.
+// عمداً کوتاه است تا «انتشار ریمیکس جدید» اولین دکمه باشد.
+function remixPanelKeyboard_(uid) {
+  const rows = [[{ text: "➕ انتشار ریمیکس جدید" }]];
+  rows.push([{ text: "⚡️ انتشار سریع" }, { text: "🗓 صف انتشار" }]);
+  rows.push([{ text: "💎 ریمیکس‌های VIP" }, { text: "💬 پشتیبانی" }]);
+  if (isOwnerPanel_(uid)) rows.push([{ text: "🛡 پنل مالک" }, { text: "🏠 منوی کاربر" }]);
+  else rows.push([{ text: "🏠 منوی کاربر" }]);
+  return { keyboard: rows, resize_keyboard: true, is_persistent: true };
+}
+function adminKeyboard_(uid) {
+  // کیبورد پیش‌فرض مدیر: اگر مالک باشد هر دو پنل را می‌بیند، وگرنه پنل ریمیکس پاشا.
+  if (uid == null) return ownerPanelKeyboard_("");
+  return isOwnerPanel_(uid) ? ownerPanelKeyboard_(uid) : remixPanelKeyboard_(uid);
 }
 function remixDistributionChannelUrl_() {
   const main = mainPublishChannel_();
@@ -2752,12 +2844,14 @@ function userMenuText_(uid) {
     return "🎧 REMIX HUB\n" +
       "Welcome" + (display ? ", " + display : "") + "!\n" +
       "Published remixes: " + remixCount + "\n\n" +
-      "Browse the latest releases, open the remix channel, or contact support.";
+      "Browse the latest releases, open the remix channel, or contact support.\n" +
+      "No sign-up or password is needed — your profile is linked to your Telegram account.";
   }
   return "🎧 REMIX HUB · مرکز ریمیکس\n" +
     "خوش اومدی" + (display ? "، «" + display + "»" : "") + "!\n" +
     "🎵 آخرین ریمیکس‌های منتشرشده: " + remixCount + "\n\n" +
-    "از منوی خلوت پایین، ریمیکس‌ها، کانال و پشتیبانی را باز کن.";
+    "از منوی پایین ریمیکس‌ها، کانال و پشتیبانی را باز کن.\n" +
+    "ثبت‌نام و رمز لازم نیست؛ پروفایلت به همین حساب تلگرام وصل است.";
 }
 function sendEntryCard_(chatId, prefix) {
   const uid = String(chatId);
@@ -2838,6 +2932,7 @@ function doPost(e) {
   try { ensureV014Settings_(); } catch (settingsError) { console.error("Settings 0.14: " + settingsError); }
   try { ensureV015RemixSchema_(); } catch (remixSchemaError) { console.error("Remix schema 0.15: " + remixSchemaError); }
   try { ensureV016MembershipOnly_(); } catch (membershipMigrationError) { console.error("Membership-only migration 0.16: " + membershipMigrationError); }
+  try { ensureV017NoPasswords_(); } catch (passwordMigrationError) { console.error("Passwordless migration 0.17: " + passwordMigrationError); }
   try {
     if (!e || !e.postData || !e.postData.contents) return HtmlService.createHtmlOutput("OK");
     if (e.parameter && e.parameter.ws) {
@@ -2909,6 +3004,9 @@ function handleMessage_(message) {
   if (!message || !message.chat || !message.from || message.chat.type !== "private") return;
   const chatId = String(message.chat.id); const uid = String(message.from.id); const text = String(message.text || "").trim();
   learnIdentity_(message.from);
+  // ۰.۱۷: هر کاربر عادی با اولین پیام حسابش را می‌گیرد (بدون شماره/رمز) تا پنل کاربر کار کند.
+  if (!isAdmin_(uid)) { try { ensureUserAccount_(message.from, chatId); } catch (e) { logError_("ensureUserAccount_", e, { userId: uid }); } }
+  else if (!getUserById_(uid)) { try { ensureUserAccount_(message.from, chatId); } catch (e) {} }
   // Give the submissions menu a direct route before rate limits or pending admin
   // input states can swallow the reply-keyboard tap. The normal menu dispatcher
   // runs later, after rate limiting, and used to make this button appear inert.
@@ -2922,7 +3020,7 @@ function handleMessage_(message) {
     try { showAdminSubmissions_(chatId, uid, "all", 0); }
     catch (menuError) {
       logError_("admin_submissions_menu", menuError, { userId: uid });
-      sendMessage_(chatId, "❌ باز کردن ارسال‌ها ناموفق شد: " + truncate_(menuError && menuError.message || menuError, 250), adminKeyboard_());
+      sendMessage_(chatId, "❌ باز کردن ارسال‌ها ناموفق شد: " + truncate_(menuError && menuError.message || menuError, 250), adminKeyboard_(uid));
     }
     return;
   }
@@ -2936,15 +3034,20 @@ function handleMessage_(message) {
     if (isAdmin_(uid)) { adminEntry_(chatId, uid); return; }
     const u0 = getUserById_(uid);
     if (u0 && (u0.blocked || !u0.active)) { sendMessage_(chatId, t_(uid, u0.blocked ? "ACCOUNT_BLOCKED" : "ACCOUNT_INACTIVE")); return; }
-    if (u0) touchUser_(uid);
+    // ۰.۱۷: حساب خودکار با شناسهٔ تلگرام ساخته می‌شود؛ نه شماره‌ای پرسیده می‌شود نه رمزی.
+    ensureUserAccount_(message.from, chatId);
     if (!passForceJoin_(uid, chatId)) return;
     showUserMenu_(chatId, "", true);
     return;
   }
-  if (!isAdmin_(uid) && [MSG.fa.BTN_REGISTER, MSG.en.BTN_REGISTER, MSG.fa.BTN_FORGOT, MSG.en.BTN_FORGOT].indexOf(text) >= 0) {
+  // دکمه‌های قدیمی «ثبت‌نام / ورود» و «فراموشی رمز» در چت‌های قدیمی ممکن است بمانند؛
+  // به‌جای پیام خطا، منوی کاربر را نشان می‌دهیم تا کاربر گیر نکند.
+  if (!isAdmin_(uid) && [MSG.fa.BTN_REGISTER, MSG.en.BTN_REGISTER, MSG.fa.BTN_FORGOT, MSG.en.BTN_FORGOT,
+      "🟡 ثبت‌نام / ورود", "🟡 ثبت‌نام", "🔑 ورود", "🆘 فراموشی رمز", MSG.en.BTN_LOGIN, MSG.en.BTN_SIGNUP, MSG.fa.BTN_LOGIN, MSG.fa.BTN_SIGNUP].indexOf(text) >= 0) {
     const legacy = getSession_("M:" + uid);
     if (legacy && /^(AUTH_|REG_|LOGIN_|FORGOT_|MFA_)/.test(String(legacy.state || ""))) clearSession_("M:" + uid);
-    sendEntryCard_(chatId, t_(uid, "LOGIN_NEEDED"));
+    ensureUserAccount_(message.from, chatId);
+    showUserMenu_(chatId, t_(uid, "NO_AUTH_NEEDED"), true);
     return;
   }
   // آپلود آلبوم (۱۲ ترک + ۱۰ کاور) ده‌ها پیام پشت‌سرهم است؛ یک سقف ۲۵ پیام در دقیقه
@@ -2964,9 +3067,10 @@ function handleMessage_(message) {
     cancelCurrentFlow_(message, session, admin); return;
   }
   if (authState) {
-    if (admin) { handleAuthMessage_(message, session); return; }
-    clearSession_("M:" + uid);
-    session = null;
+    // فقط مراحل بازنشسته (REG_*/LOGIN_*/FORGOT_*/MFA_*) به این‌جا می‌رسند؛ پاک می‌شوند.
+    if (/^(REG_|LOGIN_|FORGOT_|MFA_)/.test(session.state) && !/^(REG_PROVINCE|REG_CITY)/.test(session.state)) {
+      clearSession_("M:" + uid); session = null;
+    } else if (admin) { handleAuthMessage_(message, session); return; }
   }
   // اگر مدیر یا کاربر دکمهٔ منوی اصلی را زده باشد، در حالت‌های ویرایش/کانال/پشتیبانی گیر نکند
   if (admin && isAdminAuthenticated_(uid) && isAdminMenuButtonText_(text)) {
@@ -2997,14 +3101,10 @@ function handleMessage_(message) {
     handleConnectedChannelEdit_(message, session); return;
   }
   if (admin && !isAdminAuthenticated_(uid)) {
-    if (["🔐 احراز هویت مدیر", "🔐 Admin authentication", "🟡 ثبت‌نام / ورود", "🟡 ثبت‌نام", "🔑 ورود", MSG.en.BTN_REGISTER].indexOf(text) >= 0) {
-      if (getSession_("AUTH:" + uid)) { showAdminMenu_(chatId); return; }
-      // مقصد را نگه می‌داریم تا بعد از ورود، مستقیم پنل مدیریت باز شود
-      setSession_("M:" + uid, "START_AFTER_LOGIN", { action: "admin_panel" });
-      startAuthFlow_(message); return;
-    }
-    if (text === "🆘 فراموشی رمز" || text === MSG.en.BTN_FORGOT) { startForgotFlow_(message); return; }
-    requireAdminAuthentication_(chatId, uid); return;
+    // ۰.۱۷: احراز هویت مدیر فقط با شناسهٔ تلگرام انجام می‌شود (رمزی در کار نیست).
+    if (isAdminSessionStale_(uid)) { logoutUser_(uid); clearSession_("M:" + uid); }
+    touchAdminSession_(uid);
+    adminEntry_(chatId, uid); return;
   }
   if (admin) {
     if (isAdminSessionStale_(uid)) {
@@ -3014,6 +3114,7 @@ function handleMessage_(message) {
     touchAdminSession_(uid);
     if (session && String(session.state).indexOf("MUSIC_") === 0) { handleMusicMessage_(message, session); return; }
     if (session && String(session.state).indexOf("ADM_") === 0) { handleAdminState_(message, session); return; }
+    if (session && String(session.state).indexOf("RXFAST_") === 0) { handleFastRemixMessage_(message, session); return; }
     if (session && String(session.state).indexOf("PERS_") === 0) { handleProfileState_(message, session); return; }
     if (session && session.state === "USR_SUPPORT") { handleSupportUserMessage_(message, session); return; }
     handleAdminMenuMessage_(message); return;
@@ -3024,7 +3125,8 @@ function handleMessage_(message) {
   if (session && session.state === "USR_SUPPORT") { handleSupportUserMessage_(message, session); return; }
   if (session && String(session.state).indexOf("USR_TICKET_") === 0) { handleSupportTicketUserMessage_(message, session); return; }
   if (session && String(session.state).indexOf("PERS_") === 0) {
-    if (!loggedIn || !u) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "LOGIN_NEEDED")); return; }
+    // بدون رمز: اگر حساب نبود همان لحظه ساخته می‌شود و ذخیرهٔ پروفایل ادامه پیدا می‌کند.
+    if (!getUserById_(uid)) ensureUserAccount_(message.from, chatId);
     handleProfileState_(message, session); return;
   }
   if (session && session.state === "VIP_PAY_REF") {
@@ -3063,7 +3165,10 @@ function isAdminMenuButtonText_(text) {
     "📺 کانال", "📝 متن‌ها", "⚙️ تنظیمات", "🎨 دکمه‌ها و رنگ‌ها",
     "🌐 عضویت اجباری", "🔐 عضویت اجباری", "😴 غیرفعال‌ها", "🆘 درخواست‌های رمز", "🔑 رمزهای فراموش‌شده",
     "🛡 دسترسی مدیران", "👮 مدیران", "🚦 وضعیت ربات", "📊 آمار", "🧹 نگهداری و بکاپ", "📚 آثار من",
-    "📡 کانال‌ها و قالب‌ها", "💎 اشتراک‌ها"
+    "📡 کانال‌ها و قالب‌ها", "💎 اشتراک‌ها",
+    // ۰.۱۷: جابه‌جایی بین سه پنل
+    "🛡 پنل مالک", "🎧 پنل ریمیکس پاشا", "🏠 منوی کاربر", MSG.fa.PANEL_OWNER_BTN, MSG.en.PANEL_OWNER_BTN,
+    MSG.fa.PANEL_REMIX_BTN, MSG.en.PANEL_REMIX_BTN
   ].indexOf(t) >= 0;
 }
 function isUserMenuButtonText_(text) {
@@ -3079,10 +3184,13 @@ function isUserMenuButtonText_(text) {
   return labels.indexOf(t) >= 0;
 }
 function adminEntry_(chatId, uid) {
-  if (!isAdminAuthenticated_(uid)) { requireAdminAuthentication_(chatId, uid); return; }
-  if (isAdminSessionStale_(uid)) { logoutUser_(uid); requireAdminAuthentication_(chatId, uid, t_(uid, "ADMIN_SESSION_EXPIRED")); return; }
+  // ۰.۱۷: بدون رمز — نشست مدیر خودکار باز/تمدید می‌شود و پنل درست (مالک یا ریمیکس پاشا) باز می‌گردد.
+  if (!isAdmin_(uid)) { showUserMenu_(chatId, "", false); return; }
+  if (!getUserById_(uid)) { try { ensureUserAccount_(identityAsFrom_(uid), chatId); } catch (e) {} }
+  if (isAdminSessionStale_(uid)) logoutUser_(uid);
   touchAdminSession_(uid);
   if (getUserById_(uid) && !passForceJoin_(uid, chatId)) return;
+  sendMessage_(chatId, t_(uid, isOwnerPanel_(uid) ? "PANEL_SWITCHED_OWNER" : "PANEL_SWITCHED_REMIX"), adminKeyboard_(uid));
   showAdminMenu_(chatId);
 }
 
@@ -3100,6 +3208,10 @@ function handleCallbackQuery_(cb) {
   }
 }
 function dispatchCallbackQuery_(cb, uid, data, chatId) {
+  if (data === "rxhome:user") {
+    ensureUserAccount_(cb.from, chatId); clearSession_("M:" + uid);
+    answerCallbackQuery_(cb.id); showUserMenu_(chatId, "", true); return;
+  }
   if (data === "fj:check") { handleJoinCallback_(cb); return; }
   if (data === "rg:check") { handleReactionCallback_(cb); return; }
   if (data === "so:mine" || data.indexOf("so:user:") === 0) { handleUserServiceOrderCallback_(cb); return; }
@@ -3114,15 +3226,20 @@ function dispatchCallbackQuery_(cb, uid, data, chatId) {
     else showUserMenu_(chatId, "", true);
     return;
   }
-  if (data.indexOf("regprov:") === 0 || data.indexOf("regcountry:") === 0 || data.indexOf("regcity:") === 0 || data.indexOf("regcitypage:") === 0 || data.indexOf("regcitygo:") === 0 || data === "regcityfree") {
-    if (!isAdmin_(uid)) { clearSession_("M:" + uid); answerCallbackQuery_(cb.id, t_(uid, "LOGIN_NEEDED")); sendEntryCard_(chatId); return; }
+  if (data.indexOf("p:prov:") === 0 || data === "p:cityfree" || data.indexOf("p:citypage:") === 0 || data.indexOf("p:city:") === 0 ||
+      data.indexOf("regprov:") === 0 || data.indexOf("regcountry:") === 0 || data.indexOf("regcity:") === 0 || data.indexOf("regcitypage:") === 0 || data.indexOf("regcitygo:") === 0 || data === "regcityfree") {
+    // ۰.۱۷: انتخاب استان/شهر فقط در ویرایش پروفایل استفاده می‌شود؛ ورود لازم نیست.
     handleAuthCallback_(cb); return;
   }
   if (data.indexOf("pwreset:") === 0) {
-    if (!isAdmin_(uid)) { clearSession_("M:" + uid); answerCallbackQuery_(cb.id, t_(uid, "LOGIN_NEEDED")); sendEntryCard_(chatId); return; }
-    handleAuthCallback_(cb); return;
+    answerCallbackQuery_(cb.id, "رمز حذف شده است");
+    sendMessage_(chatId, t_(uid, "NO_AUTH_NEEDED"), userKeyboard_(uid)); return;
   }
-  if (data.indexOf("mfa:") === 0) { handleMfaCallback_(cb); return; }
+  if (data.indexOf("mfa:") === 0) {
+    // دومرحله‌ای حذف شد؛ دکمه‌های قدیمی پیام توضیح می‌گیرند، نه فرم رمز.
+    answerCallbackQuery_(cb.id, "دومرحله‌ای حذف شده است");
+    sendMessage_(chatId, t_(uid, "NO_AUTH_NEEDED"), userKeyboard_(uid)); return;
+  }
   if (data.indexOf("m:") === 0) { handleMusicCallback_(cb); return; }
   if (data.indexOf("myc:") === 0) { handleMyChannelsCallback_(cb); return; }
   if (data.indexOf("w:") === 0) { handleWorksCallback_(cb); return; }
@@ -3130,11 +3247,11 @@ function dispatchCallbackQuery_(cb, uid, data, chatId) {
   if (data.indexOf("lnk:") === 0) { handleArtistLinksCallback_(cb); return; }
   if (data.indexOf("vip:") === 0) { handleVipUserCallback_(cb); return; }
   if (data.indexOf("sdel:") === 0) { handleAccountDeleteCallback_(cb); return; }
-  // توجه: «cb:» هم باید اینجا باشد، وگرنه دکمه‌های تنظیمات پست به هندلر مدیر نمی‌رسند.
-  if (/^(a|u|sub|set|fj|rg|so|rxadm|rxpay|color|botmode|bc|r|support|cb|acc|bn|ccp|vipx|pch|d):/.test(data)) {
+  // توجه: «cb:» و «rxfast:» هم باید اینجا باشند، وگرنه دکمه‌های پنل به هندلر مدیر نمی‌رسند.
+  if (/^(a|u|sub|set|fj|rg|so|rxadm|rxfast|rxpay|color|botmode|bc|r|support|cb|acc|bn|ccp|vipx|pch|d):/.test(data)) {
     if (!isAdmin_(uid)) { answerCallbackQuery_(cb.id, t_(uid, "NO_ACCESS_BTN")); return; }
-    if (!isAdminAuthenticated_(uid)) { answerCallbackQuery_(cb.id, t_(uid, "ADMIN_AUTH_NEEDED")); requireAdminAuthentication_(chatId, uid); return; }
-    if (isAdminSessionStale_(uid)) { logoutUser_(uid); answerCallbackQuery_(cb.id, t_(uid, "ADMIN_SESSION_EXPIRED")); requireAdminAuthentication_(chatId, uid, t_(uid, "ADMIN_SESSION_EXPIRED")); return; }
+    // ۰.۱۷: بدون رمز — نشست مدیر خودکار تمدید می‌شود.
+    if (isAdminSessionStale_(uid)) logoutUser_(uid);
     touchAdminSession_(uid);
     handleAdminCallback_(cb); return;
   }
@@ -3182,166 +3299,55 @@ function beginMusicDownloadFromDeepLink_(message, param) {
   const previousSession = getSession_("M:" + uid);
   requestMusicDownload_(chatId, uid, track.trackId, previousSession);
 }
+// ───────────────────────── ۰.۱۷: بدون ثبت‌نام/رمز ─────────────────────────
+// سؤال «شماره/رمز/کد دومرحله‌ای» کاملاً حذف شد. حساب هر کاربر فقط با شناسهٔ
+// تلگرام ساخته می‌شود و پروفایل (نام/شهر/زبان) از پنل کاربر ویرایش می‌شود.
+function ensureUserAccount_(from, chatId) {
+  if (!from || !from.id) return null;
+  const uid = String(from.id);
+  const existing = getUserById_(uid);
+  if (existing) { touchUser_(uid); return existing; }
+  const user = {
+    userId: uid,
+    phone: "", // شماره از کاربر پرسیده نمی‌شود
+    firstName: String(from.first_name || "").trim() || (guestLang_(uid) === "en" ? "Artist" : "هنرمند"),
+    lastName: String(from.last_name || "").trim(),
+    rapName: "",
+    province: "", city: "", country: "Iran",
+    passSalt: "", passHash: "",
+    username: from.username ? "@" + from.username : "",
+    lang: guestLang_(uid)
+  };
+  try { withLock_(function() { createUser_(user); }); }
+  catch (e) { if (!e || e.lockBusy !== true) throw e; }
+  resetUserCaches_();
+  return getUserById_(uid);
+}
+function resetUserCaches_() { try { bustUsersCache_(); USER_BY_ID_MEMO_ = null; USER_LIST_MEMO_ = null; } catch (e) {} }
 function startAuthFlow_(message) {
-  const uid = String(message.from.id); const chatId = String(message.chat.id); const pendingAction = pendingStartAction_(uid);
-  setSession_("M:" + uid, "AUTH_CONTACT", pendingAction ? { pendingAction: pendingAction } : {});
-  sendMessage_(chatId, t_(uid, "SENT_PHONE_PROMPT"), { keyboard: [[{ text: t_(uid, "BTN_SEND_PHONE"), request_contact: true }], [{ text: t_(uid, "BTN_CANCEL") }]], resize_keyboard: true, one_time_keyboard: true });
+  // نسخهٔ بی‌رمزی: ورود لازم نیست؛ «ورود» یعنی ساخت/بازیابی خودکار حساب با تلگرام.
+  const uid = String(message.from.id); const chatId = String(message.chat.id);
+  if (isAdmin_(uid)) { continueAfterLogin_(uid, chatId, pendingStartAction_(uid)); return; }
+  ensureUserAccount_(message.from, chatId);
+  continueAfterLogin_(uid, chatId, pendingStartAction_(uid));
 }
 function startForgotFlow_(message) {
   const uid = String(message.from.id); const chatId = String(message.chat.id);
-  setSession_("M:" + uid, "FORGOT_CONTACT", {});
-  sendMessage_(chatId, t_(uid, "FORGOT_PROMPT"), { keyboard: [[{ text: t_(uid, "BTN_SEND_PHONE"), request_contact: true }], [{ text: t_(uid, "BTN_CANCEL") }]], resize_keyboard: true, one_time_keyboard: true });
+  // بازیابی رمز حذف شده؛ این مسیر حالا حساب را از روی تلگرام بازیابی می‌کند.
+  if (isAdmin_(uid)) { continueAfterLogin_(uid, chatId, pendingStartAction_(uid)); return; }
+  ensureUserAccount_(message.from, chatId);
+  continueAfterLogin_(uid, chatId, pendingStartAction_(uid));
 }
-function phoneKeyboard_(uid) { return { keyboard: [[{ text: t_(uid, "BTN_SEND_PHONE"), request_contact: true }], [{ text: t_(uid, "BTN_CANCEL") }]], resize_keyboard: true }; }
+function phoneKeyboard_(uid) { return cancelKeyboard_(); }
 function handleAuthMessage_(message, session) {
-  const uid = String(message.from.id); const chatId = String(message.chat.id); const text = String(message.text || "").trim(); const d = session.data || {};
-  if (String(session.state).indexOf("MFA_") === 0) { handleMfaMessage_(message, session); return; }
-  if (session.state === "AUTH_CONTACT") {
-    const c = message.contact;
-    if (!c || String(c.user_id || "") !== uid) { sendMessage_(chatId, t_(uid, "PHONE_BUTTON_ONLY"), phoneKeyboard_(uid)); return; }
-    const byPhone = getUserByPhone_(c.phone_number); const byId = getUserById_(uid);
-    if (byPhone) {
-      if (byPhone.userId !== uid) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "PHONE_OTHER_ACCOUNT")); return; }
-      if (byPhone.blocked) { clearSession_("M:" + uid); sendMessage_(chatId, t_(uid, "ACCOUNT_BLOCKED")); return; }
-      if (!byPhone.active) { clearSession_("M:" + uid); sendMessage_(chatId, t_(uid, "ACCOUNT_INACTIVE")); return; }
-      setSession_("M:" + uid, "LOGIN_PASSWORD", { phone: byPhone.phone, attempts: 0, pendingAction: d.pendingAction || "" });
-      sendMessage_(chatId, t_(uid, "PHONE_SAVED"), { keyboard: [[{ text: t_(uid, "BTN_FORGOT") }], [{ text: t_(uid, "BTN_CANCEL") }]], resize_keyboard: true, is_persistent: true }); return;
-    }
-    if (byId) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "PHONE_TAKEN")); return; }
-    setSession_("M:" + uid, "REG_FIRST_NAME", { phone: String(c.phone_number), pendingAction: d.pendingAction || "" });
-    sendMessage_(chatId, t_(uid, "ASK_FIRST_NAME"), cancelKeyboard_()); return;
-  }
-  if (session.state === "FORGOT_CONTACT") {
-    const c = message.contact;
-    if (!c || String(c.user_id || "") !== uid) { sendMessage_(chatId, t_(uid, "PHONE_BUTTON_ONLY"), phoneKeyboard_(uid)); return; }
-    const u = getUserByPhone_(c.phone_number);
-    if (!u || u.userId !== uid) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "FORGOT_NO_ACCOUNT")); return; }
-    if (u.blocked) { clearSession_("M:" + uid); sendMessage_(chatId, t_(uid, "FORGOT_BLOCKED")); return; }
-    const existingOpen = getResetRequests_().find(function(r) { return r.userId === uid && r.status === "pending"; });
-    if (existingOpen) { clearSession_("M:" + uid); sendMessage_(chatId, t_(uid, "FORGOT_SENT")); return; }
-    const requestId = newId_("R");
-    withLock_(function() {
-      getSheet_(APP.SHEETS.RESET_REQUESTS).appendRow([requestId, uid, u.phone, u.firstName, u.lastName, u.rapName, "pending", new Date(), "", ""]);
-    });
-    clearSession_("M:" + uid);
-    sendMessage_(chatId, t_(uid, "FORGOT_SENT"));
-    const summary = "🆘 درخواست بازیابی رمز\n👤 " + (u.firstName + " " + u.lastName) + " — «" + u.rapName + "»\n📱 " + u.phone + "\n🆔 " + uid;
-    getAdmins_().forEach(function(a) { sendMessage_(a, summary, { inline_keyboard: [[{ text: "✅ تأیید", callback_data: "r:approve:" + requestId }, { text: "❌ رد", callback_data: "r:reject:" + requestId }], [{ text: "💬 بازکردن PV", url: "tg://user?id=" + uid }]] }); });
-    return;
-  }
-  if (session.state === "REG_FIRST_NAME") {
-    if (text.length < 2 || text.length > 60) { sendMessage_(chatId, t_(uid, "ASK_FIRST_NAME"), cancelKeyboard_()); return; }
-    d.firstName = text; setSession_("M:" + uid, "REG_LAST_NAME", d); sendMessage_(chatId, t_(uid, "ASK_LAST_NAME"), cancelKeyboard_()); return;
-  }
-  if (session.state === "REG_LAST_NAME") {
-    if (text.length < 2 || text.length > 60) { sendMessage_(chatId, t_(uid, "ASK_LAST_NAME"), cancelKeyboard_()); return; }
-    d.lastName = text; setSession_("M:" + uid, "REG_RAP_NAME", d); sendMessage_(chatId, t_(uid, "ASK_RAP_NAME"), cancelKeyboard_()); return;
-  }
-  if (session.state === "REG_RAP_NAME") {
-    if (text.length < 2 || text.length > 60) { sendMessage_(chatId, t_(uid, "ASK_RAP_NAME"), cancelKeyboard_()); return; }
-    d.rapName = text; setSession_("M:" + uid, "REG_PROVINCE", d); showProvinceMenu_(chatId, uid); return;
-  }
-  if (session.state === "REG_CITY_FREE") {
-    if (text.length < 2 || text.length > 60) { sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return; }
-    d.city = text; setSession_("M:" + uid, "REG_PW1", d); askPassword_(chatId, uid, "ASK_PW1"); return;
-  }
-  if (session.state === "REG_COUNTRY_FREE") {
-    if (text.length < 2 || text.length > 60) { sendMessage_(chatId, t_(uid, "OTHER_COUNTRIES"), cancelKeyboard_()); return; }
-    d.country = "other"; d.countryName = text; setSession_("M:" + uid, "REG_CITY_FREE", d); sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return;
-  }
-  if (session.state === "LOGIN_GATE_CODE") {
-    purgeInput_(message);
-    const u = getUserById_(uid); const code = normalizeDigits_(text).replace(/\s+/g, "");
-    const d2 = session.data || {};
-    if (u && verifyGateCode_(u, code)) {
-      const pendingAction = d2.pendingAction || "";
-      clearSession_("M:" + uid); clearFailedLogin_(uid); loginUser_(uid); touchUser_(uid);
-      sendMessage_(chatId, t_(uid, "LOGIN_OK")); continueAfterLogin_(uid, chatId, pendingAction); return;
-    }
-    const n = Number(d2.attempts || 0) + 1;
-    if (n >= 5) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "LOGIN_ATTEMPTS_END")); return; }
-    setSession_("M:" + uid, "LOGIN_GATE_CODE", Object.assign({}, d2, { attempts: n }));
-    sendMessage_(chatId, t_(uid, "LOGIN_FAIL_2FA", { n: n }), { keyboard: [[{ text: t_(uid, "PROFILE_2FA") }], [{ text: t_(uid, "BTN_CANCEL") }]], resize_keyboard: true, is_persistent: true }); return;
-  }
-  if (session.state === "REG_PW1" || session.state === "REG_PW2" || session.state === "FORGOT_PW1" || session.state === "FORGOT_PW2") { handleNewPassword_(message, session); return; }
-  if (session.state === "LOGIN_PASSWORD") {
-    if (text === t_(uid, "BTN_FORGOT") || text === "🆘 فراموشی رمز") { clearSession_("M:" + uid); startForgotFlow_(message); return; }
-    purgeInput_(message);
-    const u = getUserById_(uid); const p = String(message.text || "");
-    const gateNeeded = isGateEnabled_(u);
-    // اصلاح امنیتی: کد دومرحله‌ای جایگزین رمز نیست، مکمل آن است.
-    // حالت تک‌مرحله‌ای: فقط رمز. حالت دومرحله‌ای: رمز + کد (در یک پیام «رمز کد» یا در دو مرحله).
-    const parts = String(p).trim().split(/\s+/);
-    const hasInlineCode = gateNeeded && parts.length === 2 && /^\d{4,8}$/.test(normalizeDigits_(parts[1]));
-    const passCandidate = hasInlineCode ? parts[0] : p;
-    const passOk = !!(u && hashPassword_(passCandidate, u.passSalt, uid) === u.passHash);
-    const codeOk = hasInlineCode && passOk && verifyGateCode_(u, normalizeDigits_(parts[1]));
-    if (u && ((passOk && !gateNeeded) || codeOk)) {
-      if (u.blocked || !u.active) { clearSession_("M:" + uid); sendMessage_(chatId, t_(uid, u.blocked ? "ACCOUNT_BLOCKED" : "ACCOUNT_INACTIVE")); return; }
-      const pendingAction = d.pendingAction || "";
-      clearSession_("M:" + uid); clearFailedLogin_(uid); loginUser_(uid); touchUser_(uid);
-      sendMessage_(chatId, t_(uid, "LOGIN_OK")); continueAfterLogin_(uid, chatId, pendingAction); return;
-    }
-    if (u && gateNeeded && passOk) {
-      // رمز درست است ولی کد لازم است: مرحلهٔ دوم
-      setSession_("M:" + uid, "LOGIN_GATE_CODE", { phone: u.phone, attempts: Number(d.attempts || 0), pendingAction: d.pendingAction || "" });
-      sendMessage_(chatId, t_(uid, "LOGIN_GATE") + "\n" + t_(uid, "LOGIN_GATE_HINT"), cancelKeyboard_()); return;
-    }
-    const n = registerFailedLogin_(uid);
-    if (n >= 5) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "LOGIN_ATTEMPTS_END")); return; }
-    // اصلاح: pendingAction (مثل بازکردن پنل مدیر) در تلاش‌های بعدی حفظ می‌شود.
-    setSession_("M:" + uid, "LOGIN_PASSWORD", { phone: d.phone || "", attempts: n, pendingAction: d.pendingAction || "" });
-    const sentence = gateNeeded ? "LOGIN_FAIL_2FA" : "LOGIN_FAIL";
-    sendMessage_(chatId, t_(uid, sentence, { n: n }), { keyboard: gateNeeded ? [[{ text: t_(uid, "PROFILE_2FA") }], [{ text: t_(uid, "BTN_FORGOT") }], [{ text: t_(uid, "BTN_CANCEL") }]] : [[{ text: t_(uid, "BTN_FORGOT") }], [{ text: t_(uid, "BTN_CANCEL") }]], resize_keyboard: true, is_persistent: true }); return;
-  }
-  if (session.state === "REG_PROVINCE" || session.state === "REG_CITY") { sendMessage_(chatId, t_(uid, session.state === "REG_PROVINCE" ? "PICK_PROVINCE" : "PICK_CITY")); return; }
-  clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "CANCEL_WRONG_STAGE"));
+  // هیچ حالت رمز/شماره‌ای باقی نمانده؛ تنها مراحل باقی‌مانده ویرایش پروفایل و استان/شهر است.
+  const uid = String(message.from.id); const chatId = String(message.chat.id);
+  const state = String(session && session.state || "");
+  if (state.indexOf("REG_") === 0 || state.indexOf("PERS_EDIT_") === 0) { handleProfileState_(message, session); return; }
+  clearSession_("M:" + uid);
+  sendEntryCard_(chatId);
 }
-function askPassword_(chatId, uid, key) { sendMessage_(chatId, "🔐 " + t_(uid, key), cancelKeyboard_()); }
-function handleNewPassword_(message, session) {
-  const uid = String(message.from.id); const chatId = String(message.chat.id); const p = String(message.text || ""); const d = session.data || {};
-  purgeInput_(message);
-  const first = session.state === "REG_PW1" || session.state === "FORGOT_PW1";
-  const isReset = String(session.state).indexOf("FORGOT_") === 0;
-  if (first) {
-    if (p.length < 6 || p.length > 64) { askPassword_(chatId, uid, "PW_LEN"); return; }
-    const salt = newSalt_(); d.candidateSalt = salt; d.candidateHash = hashPassword_(p, salt, uid);
-    setSession_("M:" + uid, isReset ? "FORGOT_PW2" : "REG_PW2", d);
-    askPassword_(chatId, uid, "ASK_PW2"); return;
-  }
-  if (p.length < 6 || hashPassword_(p, d.candidateSalt, uid) !== d.candidateHash) {
-    delete d.candidateSalt; delete d.candidateHash;
-    setSession_("M:" + uid, isReset ? "FORGOT_PW1" : "REG_PW1", d);
-    askPassword_(chatId, uid, "PW_RESTART"); return;
-  }
-  if (isReset) {
-    const req = getResetRequest_(d.requestId); const currentUser = getUserById_(uid);
-    if (!req || req.userId !== uid || req.status !== "approved" || !currentUser) { clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "FORGOT_INVALID")); return; }
-    try {
-      withLock_(function() {
-        setUserField_(uid, "passSalt", d.candidateSalt); setUserField_(uid, "passHash", d.candidateHash);
-        setResetRequestStatus_(d.requestId, "completed", "");
-      });
-    } catch (e) {
-      // حالت نشست دست‌نخورده می‌ماند؛ کاربر همان پیام را دوباره بفرستد کافی است.
-      if (!e || e.lockBusy !== true) throw e;
-      sendMessage_(chatId, t_(uid, "SERVER_BUSY")); return;
-    }
-    clearSession_("M:" + uid); logoutUser_(uid);
-    sendEntryCard_(chatId, t_(uid, "PW_SET")); return;
-  }
-  const pendingAction = String(d.pendingAction || "");
-  const user = Object.assign({}, d, { userId: uid, passSalt: d.candidateSalt, passHash: d.candidateHash, username: (message.from.username ? "@" + message.from.username : ""), lang: guestLang_(uid) });
-  try {
-    withLock_(function() { createUser_(user); });
-  } catch (e) {
-    if (!e || e.lockBusy !== true) throw e;
-    sendMessage_(chatId, t_(uid, "SERVER_BUSY")); return;
-  }
-  clearSession_("M:" + uid); loginUser_(uid);
-  sendMessage_(chatId, (niceText_("REG_DONE_TEXT", null, user.lang) || DEFAULT_SETTINGS.REG_DONE_TEXT) + "\n👤 " + user.firstName + " " + user.lastName + " — «" + user.rapName + "»");
-  continueAfterLogin_(uid, chatId, pendingAction);
-}
+// ── استان/شهر: حالا فقط برای ویرایش پروفایل استفاده می‌شود ──
 function showProvinceMenu_(chatId, uid) {
   const rows = [];
   for (let i = 0; i < IR_GEO.length; i += 2) {
@@ -3403,26 +3409,48 @@ function showActiveCityList_(chatId, uid, provinceIndex, page) {
 function handleAuthCallback_(cb) {
   const uid = String(cb.from.id); const chatId = String(cb.message.chat.id); const data = String(cb.data || ""); const s = getSession_("M:" + uid);
   if (data.indexOf("mfa:") === 0) { handleMfaCallback_(cb, s); return; }
-  if (data.indexOf("pwreset:") === 0) {
-    const req = getResetRequest_(data.split(":")[1]);
-    if (!req || req.userId !== uid || req.status !== "approved") { answerCallbackQuery_(cb.id, t_(uid, "FORGOT_INVALID")); return; }
-    setSession_("M:" + uid, "FORGOT_PW1", { requestId: req.requestId });
-    answerCallbackQuery_(cb.id); askPassword_(chatId, uid, "FORGOT_PW_PROMPT"); return;
-  }
   // حالت‌های انتخاب استان/شهر و همچنین «سایر کشورها» باید پذیرفته شوند،
   // وگرنه مسیر ثبت‌نام کاربران خارج از ایران کامل بسته می‌ماند.
-  const geoStates = ["REG_PROVINCE", "REG_CITY", "REG_COUNTRY_FREE", "REG_CITY_FREE"];
+  // ویرایش پروفایل هم از همین مسیر رد می‌شود (PERS_EDIT_CITY)، پس باید پذیرفته شود.
+  const geoStates = ["REG_PROVINCE", "REG_CITY", "REG_COUNTRY_FREE", "REG_CITY_FREE", "PERS_EDIT_CITY", "PERS_EDIT_COUNTRY", "PERS_EDIT_CITY_FREE"];
   if (!s || geoStates.indexOf(String(s.state)) < 0) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
   const d = s.data || {};
+  const isPers = String(s.state).indexOf("PERS_") === 0;
+  const okProvince = function() { return s.state === "REG_PROVINCE" || isPers; };
+  const okCity = function() { return s.state === "REG_CITY" || isPers; };
+  // ── ویرایش پروفایل (بدون رمز): همان دکمه‌های p:prov / p:city ──
+  if (data.indexOf("p:") === 0) {
+    const pa = data.split(":"); const act = pa[1] || "";
+    if (act === "prov") {
+      const value = pa[2] || "";
+      if (value === "other") { setSession_("M:" + uid, "PERS_EDIT_COUNTRY", {}); answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "OTHER_COUNTRIES"), cancelKeyboard_()); return; }
+      const pi = Number(value); if (!IR_GEO[pi]) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
+      setSession_("M:" + uid, "PERS_EDIT_CITY", Object.assign({}, d, { provinceIndex: pi }));
+      answerCallbackQuery_(cb.id); showActiveCityList_(chatId, uid, pi, 0); return;
+    }
+    if (act === "citypage") { const pi = Number(pa[2]); const page = Number(pa[3]); if (!IR_GEO[pi]) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; } answerCallbackQuery_(cb.id); showActiveCityList_(chatId, uid, pi, page); return; }
+    if (act === "city") {
+      const pi = Number(pa[2]); const ci = Number(pa[3]); const cities = IR_GEO[pi] && IR_GEO[pi].c;
+      if (!cities || !cities[ci]) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
+      ensureUserAccount_(cb.from, chatId);
+      withLock_(function() { setUserField_(uid, "province", IR_GEO[pi].p); setUserField_(uid, "city", cities[ci]); setUserField_(uid, "country", "Iran"); });
+      clearSession_("M:" + uid);
+      answerCallbackQuery_(cb.id, t_(uid, "OK_GENERIC"));
+      sendMessage_(chatId, t_(uid, "EDIT_LOC_OK", { p: IR_GEO[pi].p, c: cities[ci] }));
+      showProfile_(chatId, uid, getUserById_(uid)); return;
+    }
+    if (act === "cityfree") { setSession_("M:" + uid, "PERS_EDIT_CITY_FREE", d); answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return; }
+    answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return;
+  }
   if (data.indexOf("regcitypage:") === 0 && s.state === "REG_CITY") {
     const pg = data.split(":"); const pi = Number(pg[1]); const page = Number(pg[2]);
     if (!IR_GEO[pi] || pi !== Number(d.provinceIndex)) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
     answerCallbackQuery_(cb.id); showCityMenu_(chatId, pi, page, uid); return;
   }
-  if (data === "regcountry:other" && s.state === "REG_PROVINCE") {
+  if (data === "regcountry:other" && okProvince()) {
     d.country = "other"; d.province = "سایر کشورها"; d.city = ""; setSession_("M:" + uid, "REG_COUNTRY_FREE", d); answerCallbackQuery_(cb.id); showCountryMenu_(chatId, uid); return;
   }
-  if (data.indexOf("regcountry:") === 0 && s.state === "REG_COUNTRY_FREE") {
+  if (data.indexOf("regcountry:") === 0 && (s.state === "REG_COUNTRY_FREE" || isPers)) {
     const value = decodeURIComponent(data.split(":")[1] || "");
     if (value === "free") { answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "OTHER_COUNTRIES"), cancelKeyboard_()); return; }
     if (!value || OTHER_COUNTRIES_.indexOf(value) < 0) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
@@ -3431,15 +3459,25 @@ function handleAuthCallback_(cb) {
     setSession_("M:" + uid, "REG_CITY_FREE", d); answerCallbackQuery_(cb.id);
     sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return;
   }
-  if (data === "regcityfree" && s.state === "REG_CITY") { setSession_("M:" + uid, "REG_CITY_FREE", d); answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return; }
-  if (data.indexOf("regprov:") === 0 && s.state === "REG_PROVINCE") {
+  if (data === "regcityfree" && okCity()) { setSession_("M:" + uid, "REG_CITY_FREE", d); answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return; }
+  if (data.indexOf("regprov:") === 0 && okProvince()) {
     const pi = Number(data.split(":")[1]); if (!IR_GEO[pi]) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
     d.province = IR_GEO[pi].p; d.country = "Iran"; d.provinceIndex = pi; setSession_("M:" + uid, "REG_CITY", d); answerCallbackQuery_(cb.id); showCityMenu_(chatId, pi, 0, uid); return;
   }
-  if (data.indexOf("regcity:") === 0 && s.state === "REG_CITY") {
+  if (data.indexOf("regcity:") === 0 && okCity()) {
     const p = data.split(":"); const pi = Number(p[1]); const ci = Number(p[2]); const cities = IR_GEO[pi] && IR_GEO[pi].c;
     if (!cities || !cities[ci]) { answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN")); return; }
-    d.city = cities[ci]; setSession_("M:" + uid, "REG_PW1", d); answerCallbackQuery_(cb.id); askPassword_(chatId, uid, "ASK_PW1"); return;
+    // ۰.۱۷: پایان مسیر استان/شهر = ذخیره در پروفایل (نه شروع رمز).
+    ensureUserAccount_(cb.from, chatId);
+    withLock_(function() {
+      setUserField_(uid, "province", IR_GEO[pi].p);
+      setUserField_(uid, "city", cities[ci]);
+      setUserField_(uid, "country", "Iran");
+    });
+    clearSession_("M:" + uid);
+    answerCallbackQuery_(cb.id, t_(uid, "OK_GENERIC"));
+    sendMessage_(chatId, t_(uid, "EDIT_LOC_OK", { p: IR_GEO[pi].p, c: cities[ci] }));
+    showProfile_(chatId, uid, getUserById_(uid)); return;
   }
   answerCallbackQuery_(cb.id, t_(uid, "EXPIRED_BTN"));
 }
@@ -4086,7 +4124,7 @@ function handleUserMenuMessage_(message, user) {
     showVipPanel_(chatId, uid); return;
   }
   if (isButton("BTN_PROFILE")) { showProfile_(chatId, uid, user); return; }
-  if (isButton("BTN_LOGOUT")) { logoutUser_(uid); clearSession_("M:" + uid); sendEntryCard_(chatId, t_(uid, "LOGGED_OUT")); return; }
+  if (isButton("BTN_LOGOUT")) { clearSession_("M:" + uid); showUserMenu_(chatId, t_(uid, "NO_AUTH_NEEDED"), true); return; }
   if (isButton("BTN_SUPPORT")) { startUserSupport_(chatId, uid); return; }
   if ([MSG.fa.BTN_SEND_MUSIC, MSG.en.BTN_SEND_MUSIC, MSG.fa.BTN_SEND_ALBUM, MSG.en.BTN_SEND_ALBUM,
        MSG.fa.BTN_COMING_SOON, MSG.en.BTN_COMING_SOON, MSG.fa.BTN_FREESTYLE, MSG.en.BTN_FREESTYLE].indexOf(text) >= 0) {
@@ -4208,23 +4246,25 @@ function showProfile_(chatId, uid, user, editMsgId) {
   const u = user || getUserById_(uid);
   if (!u) { sendEntryCard_(chatId); return; }
   const tracks = getAllSubmissions_().filter(function(s) { return String(s.userId) === String(uid) && s.status === "published"; });
+  // پنل کاربر (۰.۱۷): بدون رمز/دومرحله‌ای. شماره هم نمایش داده نمی‌شود چون پرسیده نمی‌شود.
   const lines = [t_(uid, "PROFILE_TITLE"),
     t_(uid, "PROFILE_ID") + uid + (u.username ? " · " + u.username : ""),
-    t_(uid, "PROFILE_PHONE") + (u.phone || "—"),
     t_(uid, "PROFILE_NAME") + ((u.firstName + " " + u.lastName).trim() || "—"),
     t_(uid, "PROFILE_RAP", { v: sanitizeArtistName_(u.rapName) || "—" }),
-    t_(uid, "PROFILE_LOC") + [u.province, u.city].filter(Boolean).join(" / ") + (u.country === "other" ? "" : ""),
+    t_(uid, "PROFILE_LOC") + ([u.province, u.city].filter(Boolean).join(" / ") || "—"),
     t_(uid, "PROFILE_TRACKS") + tracks.length,
     t_(uid, "PROFILE_JOINED") + formatDate_(u.registeredAt),
     "",
-    t_(uid, "PROFILE_BUTTONS")];
-  const rows = [
-    [{ text: t_(uid, "PROFILE_EDIT_NAME"), callback_data: "p:name" }, { text: t_(uid, "PROFILE_EDIT_LOC"), callback_data: "p:loc" }],
-    [{ text: t_(uid, "PROFILE_CHANGE_PW"), callback_data: "p:pw" }, { text: t_(uid, "PROFILE_LANG"), callback_data: "p:lang" }],
-    [{ text: t_(uid, "BTN_MY_LINKS"), callback_data: "p:links" }, { text: t_(uid, "BTN_VIP"), callback_data: "p:vip" }],
-    [{ text: t_(uid, "PROFILE_2FA") + (isGateEnabled_(u) ? " ✅" : ""), callback_data: "mfa:ask" }, { text: t_(uid, "PROFILE_DELETE"), callback_data: "p:del" }],
-    [{ text: "📊 آمار آثار من", callback_data: "w:stats" }]
-  ];
+    "🔓 ورود همیشه با همین حساب تلگرام انجام می‌شود؛ رمز و ثبت‌نام لازم نیست."];
+  const rows = [];
+  if (isAdmin_(uid)) {
+    if (isOwnerPanel_(uid)) rows.push([{ text: "🛡 پنل مالک", callback_data: "d:home" }, { text: "🎧 پنل ریمیکس پاشا", callback_data: "rxfast:home" }]);
+    else rows.push([{ text: "🎧 پنل ریمیکس پاشا", callback_data: "rxfast:home" }]);
+  }
+  rows.push([{ text: t_(uid, "PROFILE_EDIT_NAME"), callback_data: "p:name" }, { text: t_(uid, "PROFILE_EDIT_LOC"), callback_data: "p:loc" }]);
+  rows.push([{ text: t_(uid, "PROFILE_LANG"), callback_data: "p:lang" }, { text: t_(uid, "BTN_MY_LINKS"), callback_data: "p:links" }]);
+  rows.push([{ text: t_(uid, "BTN_VIP"), callback_data: "p:vip" }, { text: "📊 آمار آثار من", callback_data: "w:stats" }]);
+  rows.push([{ text: t_(uid, "PROFILE_DELETE"), callback_data: "p:del" }, { text: "🏠 منو", callback_data: "rxhome:user" }]);
   sendOrEditUserPanel_(chatId, editMsgId, lines.join("\n"), { inline_keyboard: rows });
 }
 function handleProfileCallback_(cb) {
@@ -4266,7 +4306,8 @@ function handleProfileCallback_(cb) {
     showProfile_(chatId, uid, getUserById_(uid)); return;
   }
   if (action === "cityfree") { setSession_("M:" + uid, "PERS_EDIT_CITY_FREE", {}); answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "ASK_CITY_FREE"), cancelKeyboard_()); return; }
-  if (action === "pw") { setSession_("M:" + uid, "PERS_CHANGE_PW_CURRENT", {}); answerCallbackQuery_(cb.id); sendMessage_(chatId, t_(uid, "CHANGE_PW_PROMPT"), cancelKeyboard_()); return; }
+  // رمز و دومرحله‌ای حذف شده‌اند؛ این دکمه‌ها فقط توضیح می‌دهند.
+  if (action === "pw" || action === "2fa") { answerCallbackQuery_(cb.id, "رمز حذف شده است"); sendMessage_(chatId, t_(uid, "NO_AUTH_NEEDED"), userKeyboard_(uid)); return; }
   if (action === "del") {
     const code = secureRandomDigits_(5);
     setSession_("M:" + uid, "PERS_DELETE_CONFIRM", { code: code });
@@ -4321,21 +4362,6 @@ function handleProfileState_(message, session) {
     clearSession_("M:" + uid);
     sendMessage_(chatId, t_(uid, "EDIT_LOC_OK", { p: text, c: "—" }));
     showProfile_(chatId, uid, getUserById_(uid)); return;
-  }
-  if (state === "PERS_CHANGE_PW_CURRENT") {
-    purgeInput_(message);
-    if (hashPassword_(text, u.passSalt, uid) !== u.passHash) { sendMessage_(chatId, t_(uid, "CHANGE_PW_BAD"), cancelKeyboard_()); return; }
-    setSession_("M:" + uid, "PERS_CHANGE_PW_NEW", {});
-    sendMessage_(chatId, t_(uid, "CHANGE_PW_NEW"), cancelKeyboard_()); return;
-  }
-  if (state === "PERS_CHANGE_PW_NEW") {
-    purgeInput_(message);
-    if (text.length < 6 || text.length > 64) { sendMessage_(chatId, t_(uid, "PW_LEN"), cancelKeyboard_()); return; }
-    const salt = newSalt_(); const hash = hashPassword_(text, salt, uid);
-    withLock_(function() { setUserField_(uid, "passSalt", salt); setUserField_(uid, "passHash", hash); });
-    clearSession_("M:" + uid);
-    sendMessage_(chatId, t_(uid, "CHANGE_PW_OK"));
-    showUserMenu_(chatId); return;
   }
   if (state === "PERS_DELETE_CONFIRM") {
     const code = String((session.data || {}).code || "");
@@ -6800,7 +6826,7 @@ function finalizeDraftToSubmission_(chatId, uid, draft) {
   });
 }
 function adminOrUserKeyboard_(uid) {
-  if (isAdmin_(uid)) return adminKeyboard_();
+  if (isAdmin_(uid)) return adminKeyboard_(uid);
   return userKeyboard_(uid);
 }
 function handleUserState_(message, session, user) {
@@ -8466,7 +8492,7 @@ function showAdminMenu_(chatId, prefix) {
   showDashboardHome_(chatId, String(chatId), null);
 }
 function adminGate_(chatId, uid, permission) {
-  if (!hasAdminPermission_(uid, permission)) { sendMessage_(chatId, "⛔ نقش تو اجازهٔ این بخش را ندارد.", adminKeyboard_()); return false; }
+  if (!hasAdminPermission_(uid, permission)) { sendMessage_(chatId, "⛔ نقش تو اجازهٔ این بخش را ندارد.", adminKeyboard_(uid)); return false; }
   return true;
 }
 function cancelAdminFlow_(uid, session) {
@@ -8484,7 +8510,9 @@ const ADMIN_MENU_BUTTON_TEXTS_ = [
   "🎤 فری‌استایل", "🎤 فری‌استایل‌ها", "🛡 دسترسی مدیران",
   "📣 پیام همگانی", "📢 کانال‌های وصل‌شده", "🖼 بنر تبلیغاتی", "😴 غیرفعال‌ها", "⚙️ تنظیمات",
   "📺 کانال", "🎨 دکمه‌ها و رنگ‌ها", "🆘 درخواست‌های رمز", "🌐 عضویت اجباری", "📊 آمار",
-  "🧹 نگهداری و بکاپ", "📚 آثار من", "📡 کانال‌ها و قالب‌ها", "💎 اشتراک‌ها"
+  "🧹 نگهداری و بکاپ", "📚 آثار من", "📡 کانال‌ها و قالب‌ها", "💎 اشتراک‌ها",
+  // ۰.۱۷: دکمه‌های سوئیچ پنل و میان‌برهای پنل ریمیکس پاشا (تا وسط هیچ جریانی گیر نکنند)
+  "🛡 پنل مالک", "🎧 پنل ریمیکس پاشا", "🏠 منوی کاربر", "➕ انتشار ریمیکس جدید", "⚡️ انتشار سریع", "💎 ریمیکس‌های VIP"
 ];
 function isAdminMenuButton_(text) { return ADMIN_MENU_BUTTON_TEXTS_.indexOf(String(text || "").trim()) >= 0; }
 function handleAdminMenuMessage_(message) {
@@ -8525,6 +8553,36 @@ function handleAdminMenuMessage_(message) {
     ["🧹 نگهداری و بکاپ", "settings", function() { showMaintenancePanel_(chatId, uid); }],
     ["📚 آثار من", "submissions", function() { showMyMusic_(chatId, uid, 0); }]
   ];
+  // ۰.۱۷: سوئیچ پنل‌ها + دکمهٔ پنل‌های جدید
+  if (text === "🛡 پنل مالک" || text === MSG.fa.PANEL_OWNER_BTN || text === MSG.en.PANEL_OWNER_BTN) {
+    if (!isOwnerPanel_(uid)) { sendMessage_(chatId, t_(uid, "PANEL_DENIED"), adminKeyboard_(uid)); return; }
+    clearSession_("M:" + uid); touchAdminSession_(uid);
+    sendMessage_(chatId, t_(uid, "PANEL_SWITCHED_OWNER"), ownerPanelKeyboard_(uid));
+    showDashboardHome_(chatId, uid, null);
+    return;
+  }
+  if (text === "🎧 پنل ریمیکس پاشا" || text === MSG.fa.PANEL_REMIX_BTN || text === MSG.en.PANEL_REMIX_BTN) {
+    if (!isAdmin_(uid)) { sendMessage_(chatId, t_(uid, "PANEL_DENIED"), userKeyboard_(uid)); return; }
+    clearSession_("M:" + uid); touchAdminSession_(uid);
+    sendMessage_(chatId, t_(uid, "PANEL_SWITCHED_REMIX"), remixPanelKeyboard_(uid));
+    showRemixPanelHome_(chatId, uid);
+    return;
+  }
+  if (text === "🏠 منوی کاربر") {
+    clearSession_("M:" + uid);
+    ensureUserAccount_(message.from, chatId);
+    showUserMenu_(chatId, "", false);
+    return;
+  }
+  // دکمه‌های پنل کاربر (پروفایل/ریمیکس‌ها/پشتیبانی) از داخل پنل مدیر هم باید کار کنند.
+  if (isUserMenuButtonText_(text) && !isAdminMenuButton_(text)) {
+    if (!getUserById_(uid)) { try { ensureUserAccount_(identityAsFrom_(uid), chatId); } catch (e) {} }
+    handleUserMenuMessage_(message, getUserById_(uid)); return;
+  }
+  // دکمه‌های میان‌بر پنل ریمیکس پاشا
+  if (text === "➕ انتشار ریمیکس جدید") { showRemixPanelHome_(chatId, uid); return; }
+  if (text === "⚡️ انتشار سریع") { startFastRemixFlow_(chatId, uid); return; }
+  if (text === "💎 ریمیکس‌های VIP") { showAdminRemixPurchases_(chatId, uid, 0); return; }
   for (let i = 0; i < routes.length; i++) {
     if (text === routes[i][0]) { if (adminGate_(chatId, uid, routes[i][1])) routes[i][2](); return; }
   }
@@ -8689,6 +8747,7 @@ function handleAdminCallback_(cb) {
   if (parts[0] === "pch") { handlePublishChannelCallback_(cb); return; }
   if (parts[0] === "rg") { handleReactionAdminCallback_(cb); return; }
   if (parts[0] === "so") { handleServiceOrderCallback_(cb); return; }
+  if (parts[0] === "rxfast") { handleFastRemixCallback_(cb); return; }
   if (parts[0] === "rxadm") { handleAdminRemixCallback_(cb); return; }
   if (parts[0] === "rxpay") { handleAdminRemixPurchaseCallback_(cb); return; }
   const p0 = parts[0];
@@ -9329,11 +9388,9 @@ function setAdminAccess_(targetId, role, addedBy) {
 }
 function showResetRequestsPanel_(chatId, uid) {
   if (!adminGate_(chatId, uid, "users")) return;
-  const rows = [];
+  // ۰.۱۷: بازیابی رمز حذف شده؛ درخواست‌های قدیمی فقط بایگانی‌اند.
   const pending = getResetRequests_().filter(function(r) { return r.status === "pending"; });
-  pending.slice(0, 8).forEach(function(r) { rows.push([{ text: "🆘 " + (r.firstName + " " + r.lastName).trim() + " · «" + r.rapName + "»", callback_data: "a:reset:" + r.requestId }]); });
-  rows.push([{ text: "🏠 منو", callback_data: "d:home" }]);
-  sendMessage_(chatId, "🆘 درخواست‌های بازیابی رمز (در انتظار: " + pending.length + ")", { inline_keyboard: rows });
+  sendMessage_(chatId, "🆘 بازیابی رمز حذف شده است.\nکاربران با همان حساب تلگرام وارد می‌شوند و رمزی وجود ندارد؛ درخواست‌های قدیمی در انتظار: " + pending.length, { inline_keyboard: [[{ text: "🏠 منو", callback_data: "d:home" }]] });
 }
 function showResetRequestDetail_(chatId, uid, requestId) {
   const r = getResetRequest_(requestId);
@@ -9728,7 +9785,7 @@ function handleSupportTicketUserMessage_(message, session) {
 }
 function handleSupportTicketAdminMessage_(message, session) {
   const uid = String(message.from.id), chatId = String(message.chat.id);
-  if (!hasAdminPermission_(uid, "support")) { clearSession_("M:" + uid); sendMessage_(chatId, "⛔ دسترسی پشتیبانی نداری.", adminKeyboard_()); return; }
+  if (!hasAdminPermission_(uid, "support")) { clearSession_("M:" + uid); sendMessage_(chatId, "⛔ دسترسی پشتیبانی نداری.", adminKeyboard_(uid)); return; }
   const ticketId = normalizeSupportTicketId_(session.data && session.data.ticketId);
   const ticket = ticketId ? getSupportTicket_(ticketId) : null;
   if (!ticket || ticket.status === "closed") { clearSession_("M:" + uid); sendMessage_(chatId, "تیکت پیدا نشد یا بسته شده است."); return; }
@@ -9866,8 +9923,9 @@ function handleAdminState_(message, session) {
     return;
   }
   const requiredPermission = adminPermissionForState_(state, data);
-  if (requiredPermission && !hasAdminPermission_(uid, requiredPermission)) { clearSession_("M:" + uid); sendMessage_(chatId, "⛔ نقش تو اجازهٔ این کار را ندارد.", adminKeyboard_()); return; }
+  if (requiredPermission && !hasAdminPermission_(uid, requiredPermission)) { clearSession_("M:" + uid); sendMessage_(chatId, "⛔ نقش تو اجازهٔ این کار را ندارد.", adminKeyboard_(uid)); return; }
   const finish = function(reply) { clearSession_("M:" + uid); showAdminMenu_(chatId, reply); };
+  if (state.indexOf("RXFAST_") === 0) { handleFastRemixMessage_(message, session); return; }
   if (state.indexOf("ADM_REMIX_") === 0) { handleAdminRemixMessage_(message, session); return; }
   if (state === "ADM_REACTION_SEED") { handleReactionSeedInput_(message, session); return; }
   if (state === "ADM_REACTION_CHANNEL") { handleReactionChannelInput_(message, session); return; }
@@ -9982,7 +10040,7 @@ function handleAdminState_(message, session) {
     const ch = getConnectedChannelById_(data.channelId || "");
     clearSession_("M:" + uid);
     if (!ch || ch.status !== "active") {
-      sendMessage_(chatId, "⚠️ این کانال دیگر فعال نیست.", adminKeyboard_());
+      sendMessage_(chatId, "⚠️ این کانال دیگر فعال نیست.", adminKeyboard_(uid));
       showAdminConnectedChannels_(chatId, uid, 0);
       return;
     }
@@ -10012,10 +10070,10 @@ function handleAdminState_(message, session) {
         ]);
       }
       kb.push([{ text: "📺 پیام‌های «" + shortTitle + "»", callback_data: "ccp:ch:" + ch.id + ":0" }, { text: "📢 کانال‌های وصل‌شده", callback_data: "acc:list:0" }]);
-      sendMessage_(chatId, "✅ پیام با موفقیت به کانال «" + (ch.title || ch.chatId) + "» ارسال شد.", adminKeyboard_());
+      sendMessage_(chatId, "✅ پیام با موفقیت به کانال «" + (ch.title || ch.chatId) + "» ارسال شد.", adminKeyboard_(uid));
       sendMessage_(chatId, "مدیریت پیام ارسال‌شده در «" + (ch.title || ch.chatId) + "»:", { inline_keyboard: kb });
     } else {
-      sendMessage_(chatId, "⛔ ارسال به کانال «" + (ch.title || ch.chatId) + "» ناموفق بود: " + (out.error || out.status), adminKeyboard_());
+      sendMessage_(chatId, "⛔ ارسال به کانال «" + (ch.title || ch.chatId) + "» ناموفق بود: " + (out.error || out.status), adminKeyboard_(uid));
       showAdminConnectedChannels_(chatId, uid, 0);
     }
     return;
@@ -10041,7 +10099,7 @@ function handleAdminState_(message, session) {
     logAdminAction_(uid, "cc_banner_set", kind, item.caption.slice(0, 80));
     clearSession_("M:" + uid);
     const activeCount = getActiveConnectedChannels_().length;
-    sendMessage_(chatId, "🖼 بنر جدید ذخیره شد.", adminKeyboard_());
+    sendMessage_(chatId, "🖼 بنر جدید ذخیره شد.", adminKeyboard_(uid));
     sendMessage_(chatId, "📤 این بنر اکنون کجا ارسال شود؟", {
       inline_keyboard: [
         [{ text: "📨 ارسال به همهٔ کانال‌ها (" + activeCount + ")", callback_data: "bn:sendall" }],
@@ -10061,7 +10119,7 @@ function handleAdminState_(message, session) {
       const post = getCcPostById_(data.postId);
       clearSession_("M:" + uid);
       if (!post || post.status !== "active") {
-        sendMessage_(chatId, "⚠️ این پیام دیگر فعال نیست یا قبلاً حذف شده است.", adminKeyboard_());
+        sendMessage_(chatId, "⚠️ این پیام دیگر فعال نیست یا قبلاً حذف شده است.", adminKeyboard_(uid));
         showCcSinglePostPicker_(chatId, uid, 0, "all");
         return;
       }
@@ -10069,7 +10127,7 @@ function handleAdminState_(message, session) {
       const chTitle = (ch && ch.title) || post.chatId;
       const res = editCcPostRecord_(post, message);
       logAdminAction_(uid, "cc_post_edit_one", post.postId, res.ok ? "ok" : res.desc);
-      sendMessage_(chatId, res.ok ? ("✅ پیام در کانال «" + chTitle + "» با موفقیت ویرایش شد.") : ("⚠️ ویرایش ناموفق بود: " + res.desc), adminKeyboard_());
+      sendMessage_(chatId, res.ok ? ("✅ پیام در کانال «" + chTitle + "» با موفقیت ویرایش شد.") : ("⚠️ ویرایش ناموفق بود: " + res.desc), adminKeyboard_(uid));
       showCcChannelPosts_(chatId, uid, post.channelId, 0);
       return;
     }
@@ -10082,7 +10140,7 @@ function handleAdminState_(message, session) {
     });
     clearSession_("M:" + uid);
     if (!posts.length) {
-      sendMessage_(chatId, "⚠️ هیچ پیام فعالی برای این بخش پیدا نشد.", adminKeyboard_());
+      sendMessage_(chatId, "⚠️ هیچ پیام فعالی برای این بخش پیدا نشد.", adminKeyboard_(uid));
       showCcPostsList_(chatId, uid, 0, "all");
       return;
     }
@@ -10101,7 +10159,7 @@ function handleAdminState_(message, session) {
       }, uid);
     }
     logAdminAction_(uid, "cc_post_edit_batch", batchId || targetType, "ok=" + okCount + ",fail=" + failCount);
-    sendMessage_(chatId, "✏️ ویرایش در همه انجام شد.\n✅ ویرایش موفق: " + okCount + " کانال · ⛔ ناموفق: " + failCount, adminKeyboard_());
+    sendMessage_(chatId, "✏️ ویرایش در همه انجام شد.\n✅ ویرایش موفق: " + okCount + " کانال · ⛔ ناموفق: " + failCount, adminKeyboard_(uid));
     if (targetType === "banner") showCcBannerPanel_(chatId, uid);
     else showCcPostsList_(chatId, uid, 0, "all");
     return;
@@ -10547,7 +10605,7 @@ function adminSendMediaToChat_(chatId, item, label) {
 // ── ۱) همهٔ فایل‌های کاربر، همان‌طور که فرستاده است ──
 function showSubmissionFiles_(chatId, uid, submissionId, page) {
   const sub = getSubmission_(submissionId);
-  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   const ctx = adminSubmissionContext_(sub);
   const user = getUserById_(sub.userId);
   if (!ctx.media.length) {
@@ -10593,7 +10651,7 @@ function showSubmissionFiles_(chatId, uid, submissionId, page) {
 // ── ۲) پیش‌نمایش کامل پست کانال: همان کد انتشار، فقط مقصد چت مدیر است ──
 function previewSubmissionPost_(chatId, uid, submissionId) {
   const sub = getSubmission_(submissionId);
-  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   const mode = String(sub.mode || "simple");
   const ctx = adminSubmissionContext_(sub);
   const lines = ["👁 پیش‌نمایش کامل پست کانال", "📀 «" + sub.title + "» · 🎤 " + formatArtistNames_(sub.artists),
@@ -10651,7 +10709,7 @@ function previewSubmissionPost_(chatId, uid, submissionId) {
 // ── ۳) برش واقعیِ ۳۰ ثانیه‌ای که کانال می‌گیرد ──
 function sendTrackCutToAdmin_(chatId, uid, submissionId, seq) {
   const sub = getSubmission_(submissionId);
-  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   const ctx = adminSubmissionContext_(sub);
   if (!ctx.audios.length) { sendMessage_(chatId, "این اثر فایل صوتی ندارد."); return; }
   const want = Number(seq) || 1;
@@ -10689,7 +10747,7 @@ function adminEditSummary_(sub) {
 }
 function showAdminEditMenu_(chatId, uid, submissionId) {
   const sub = getSubmission_(submissionId);
-  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   const id = sub.id;
   const isFs = String(sub.mode) === "freestyle";
   const rows = [
@@ -10866,7 +10924,7 @@ function handleAdminEditState_(message, session) {
   const uid = String(message.from.id); const chatId = String(message.chat.id);
   const d = session.data || {}; const field = String(d.field || "");
   const sub = getSubmission_(d.submissionId);
-  if (!sub) { clearSession_("M:" + uid); sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { clearSession_("M:" + uid); sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   if (["cover", "audio", "freestyle"].indexOf(field) >= 0) {
     const info = classifyMusicMedia_(message);
     const mode = String(sub.mode || "simple");
@@ -11114,10 +11172,10 @@ function handleConnectedChannelsAdminCallback_(cb) {
     if (action === "now") {
       answerCallbackQuery_(cb.id, "🚀 در حال ارسال فوری…");
       const rep = sendCcBroadcastNow_(id);
-      sendMessage_(chatId, "🚀 ارسال فوری " + id + " تمام شد.\n✅ " + rep.sent + " کانال · ⛔ " + rep.blocked + " مسدود · ⚠️ " + rep.failed + " خطا" + (rep.queued ? " · ⏳ بقیه (" + rep.queued + ") در صف کارگر ماند" : ""), adminKeyboard_());
+      sendMessage_(chatId, "🚀 ارسال فوری " + id + " تمام شد.\n✅ " + rep.sent + " کانال · ⛔ " + rep.blocked + " مسدود · ⚠️ " + rep.failed + " خطا" + (rep.queued ? " · ⏳ بقیه (" + rep.queued + ") در صف کارگر ماند" : ""), adminKeyboard_(uid));
     } else {
       answerCallbackQuery_(cb.id, "⏳ در صف قرار گرفت.");
-      sendMessage_(chatId, "📣 کمپین " + id + " برای " + ccBroadcastRows_(target).length + " کانال وصل‌شده در صف قرار گرفت.", adminKeyboard_());
+      sendMessage_(chatId, "📣 کمپین " + id + " برای " + ccBroadcastRows_(target).length + " کانال وصل‌شده در صف قرار گرفت.", adminKeyboard_(uid));
     }
     return;
   }
@@ -13233,6 +13291,8 @@ function dashSettingBackCallback_(key) {
 // ── داشبورد اصلی (خلاصه + ۸ دسته) ──
 function showDashboardHome_(chatId, uid, msgId) {
   if (!isAdmin_(uid)) return;
+  // پنل مالک فقط برای مالک/نقش «full»؛ بقیهٔ مدیرها پنل ریمیکس پاشا را می‌گیرند.
+  if (!isOwnerPanel_(uid)) { showRemixPanelHome_(chatId, uid, msgId); return; }
   const all = getAllSubmissions_();
   const published = all.filter(function(s) { return s.status === "published"; }).length;
   const pending = all.filter(function(s) { return s.status === "pending"; }).length;
@@ -13243,14 +13303,15 @@ function showDashboardHome_(chatId, uid, msgId) {
   const status = pubOn && qOn ? "🟢 انتشار فعال است" : "🔴 انتشار متوقف است";
   const title = [
     "🎧 REMIX DISTRIBUTION BOT",
-    "🛡 پنل مدیریت",
+    "🛡 پنل مالک",
     "━━━━━━━━━━━━━━━━━━",
     status + " · کاربران: " + usersCount + " · ریمیکس‌ها: " + published + " · دانلودها: " + downloads,
     pending ? "⏳ ارسال‌های در انتظار بررسی: " + pending : "✅ ارسال در انتظار بررسی نیست",
     "یک بخش را انتخاب کن؛ تنظیمات داخل زیرمنوها هستند."
   ].join("\n");
   const rows = [
-    [{ text: "🎧 آپلود و انتشار ریمیکس" + (pending ? " (" + pending + ")" : ""), callback_data: "d:mus:hub" }],
+    [{ text: "🎧 پنل ریمیکس پاشا (انتشار)", callback_data: "rxfast:home" }],
+    [{ text: "🎵 مدیریت موزیک" + (pending ? " (" + pending + ")" : ""), callback_data: "d:mus:hub" }],
     [{ text: "👥 مدیریت کاربران", callback_data: "d:usr:hub" }, { text: "📡 مدیریت کانال‌ها", callback_data: "d:ch:hub" }],
     [{ text: "💬 تیکت‌های پشتیبانی", callback_data: "d:sup:hub" }, { text: "📊 آمار کلی", callback_data: "d:st:hub" }],
     [{ text: "⚙️ تنظیمات و امکانات بیشتر", callback_data: "d:sys:hub" }, { text: "🔄 بازخوانی", callback_data: "d:home" }]
@@ -13286,7 +13347,8 @@ function showAdminMusicHub_(chatId, uid, msgId) {
     "⏳ Coming Soon: " + dashSubmissionsByFilter_("coming").length + " · 🎤 فری‌استایل: " + dashSubmissionsByFilter_("freestyle").length
   ].join("\n");
   const rows = [
-    [{ text: "➕ انتشار ریمیکس جدید", callback_data: "d:mus:new" }],
+    [{ text: "⚡️ انتشار سریع (۴ مرحله)", callback_data: "rxfast:start" }],
+    [{ text: "➕ انتشار ریمیکس جدید (مرحله‌به‌مرحله)", callback_data: "d:mus:new" }],
     [{ text: "🧾 سفارش‌های بیت/میکس", callback_data: "d:mus:orders" }],
     [{ text: "⏳ منتظر تأیید" + (count("pending") ? " (" + count("pending") + ")" : ""), callback_data: "d:mus:list:pending:0" }, { text: "🗓 صف انتشار", callback_data: "d:mus:list:queue:0" }],
     [{ text: "🆕 ارسال‌های جدید", callback_data: "d:mus:list:new:0" }, { text: "✅ منتشرشده", callback_data: "d:mus:list:published:0" }],
@@ -13322,7 +13384,7 @@ function showDashSubmissionList_(chatId, uid, filter, page, msgId) {
 }
 function showDashSubmissionTemplate_(chatId, uid, subId, msgId) {
   const sub = getSubmission_(subId);
-  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   const chans = resolveSubmissionChannels_(sub);
   const lines = ["🎨 تغییر قالب پست برای «" + sub.title + "»", "قالب فعلی هر کانال:"].concat(chans.map(function(c) { return "• " + c.title + ": " + postTemplateLabel_(c.template); }));
   lines.push("", "با انتخاب قالب، همان قالب روی همهٔ کانال‌های این اثر اعمال می‌شود.");
@@ -13381,7 +13443,7 @@ function showDashPublishConfirm_(chatId, uid, subId, msgId) {
 function showDashSubmissionCard_(chatId, uid, subId, msgId) {
   if (!adminGate_(chatId, uid, "submissions")) return;
   const sub = getSubmission_(subId);
-  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_()); return; }
+  if (!sub) { sendMessage_(chatId, "ارسال پیدا نشد.", adminKeyboard_(uid)); return; }
   const owner = getUserById_(sub.userId);
   const lib = getMusicLibrary_().filter(function(t) { return t.submissionId === sub.id; });
   const open = lib.filter(function(t) { return t.downloadAllowed; }).length;
@@ -13570,7 +13632,7 @@ function showDashUsersList_(chatId, uid, page, msgId) {
 }
 function showDashAdminsPanel_(chatId, uid, msgId) {
   if (!hasAdminPermission_(uid, "admins") && getLegacyAdminIds_().indexOf(String(uid)) < 0) {
-    sendMessage_(chatId, "⛔ فقط مالک می‌تواند نقش مدیران را مدیریت کند.", adminKeyboard_());
+    sendMessage_(chatId, "⛔ فقط مالک می‌تواند نقش مدیران را مدیریت کند.", adminKeyboard_(uid));
     return;
   }
   const records = getAdminAccessRecords_();
@@ -13922,7 +13984,7 @@ function handleDashboardCallback_(cb) {
 
   // ── موزیک ──
   if (ns === "mus") {
-    if (sub === "hub") { answerCallbackQuery_(cb.id); showAdminMusicHub_(chatId, uid, msgId); return; }
+    if (sub === "hub") { answerCallbackQuery_(cb.id); showRemixPanelHome_(chatId, uid, msgId); return; }
     if (sub === "new") { answerCallbackQuery_(cb.id); startAdminRemixFlow_(chatId, uid); return; }
     if (sub === "orders") { answerCallbackQuery_(cb.id); showAdminServiceOrders_(chatId, uid, 0, msgId); return; }
     if (sub === "vip") { answerCallbackQuery_(cb.id); showAdminRemixPurchases_(chatId, uid, 0, msgId); return; }
@@ -14260,7 +14322,7 @@ function showDashVipHistory_(chatId, uid, msgId) {
 function dashCreatePlanFromDraft_(chatId, uid, msgId) {
   const d = dashPlanDraft_(uid);
   const price = Number(d.price);
-  if (!(price >= 0) || d.price == null) { sendMessage_(chatId, "اول قیمت پلن را انتخاب کن.", adminKeyboard_()); return; }
+  if (!(price >= 0) || d.price == null) { sendMessage_(chatId, "اول قیمت پلن را انتخاب کن.", adminKeyboard_(uid)); return; }
   const days = Number(d.days) || 30;
   const quota = Number(d.quota) || 3;
   const name = String(d.name || (quota + " ترک / " + days + " روز")).slice(0, 40);
@@ -14637,7 +14699,8 @@ function setRemixPurchaseStatus_(purchase, status, adminId) {
   });
 }
 function showAdminRemixPurchases_(chatId, uid, page, editMsgId) {
-  if (!adminGate_(chatId, uid, "settings")) return;
+  // داخل پنل ریمیکس پاشا هم باز شود؛ مدیرِ انتشار هم باید خریدهای VIP را ببیند.
+  if (!adminGate_(chatId, uid, "submissions")) return;
   const list = getRemixPurchases_().filter(function(purchase) { return purchase.status === "pending"; })
     .sort(function(a, b) { return dateMillis_(b.createdAt) - dateMillis_(a.createdAt); });
   const size = 6, pages = Math.max(1, Math.ceil(list.length / size));
@@ -15103,7 +15166,7 @@ function remixAudioFromMessage_(message) {
 function handleAdminRemixMessage_(message, session) {
   const uid = String(message.from.id), chatId = String(message.chat.id);
   const draft = remixDraftForAdmin_(uid, session);
-  if (!draft) { clearSession_("M:" + uid); sendMessage_(chatId, "پیش‌نویس انتشار پیدا نشد.", adminKeyboard_()); return; }
+  if (!draft) { clearSession_("M:" + uid); sendMessage_(chatId, "پیش‌نویس انتشار پیدا نشد.", adminKeyboard_(uid)); return; }
   const text = String(message.text || "").trim();
   const data = draft.data || (draft.data = {});
   const details = data.requestDetails || (data.requestDetails = {});
@@ -15173,10 +15236,16 @@ function handleAdminRemixMessage_(message, session) {
     if (audio.invalid) { sendMessage_(chatId, "فقط فایل MP3 پذیرفته می‌شود.", cancelKeyboard_()); return; }
     if (audio.tooLarge) { sendMessage_(chatId, "حجم فایل از سقف " + getMaxAudioMb_() + " مگابایت بیشتر است.", cancelKeyboard_()); return; }
     appendDraftMedia_(draft.draftId, { kind: "audio", fileId: audio.fileId, caption: "", fileSize: audio.fileSize, mimeType: audio.mimeType }, message);
-    saveAndPrompt_("ADM_REMIX_DEMO", "🎧 حالا فایل دمو/پیش‌نمایش جداگانه را به‌صورت MP3 بفرست:");
+    saveAndPrompt_("ADM_REMIX_DEMO", "🎧 اگر دمو/پیش‌نمایش جدا داری MP3 بفرست؛ وگرنه «ندارد» را بزن (فایل کامل جای دمو می‌نشیند):");
     return;
   }
   if (session.state === "ADM_REMIX_DEMO") {
+    if (skip) {
+      const full = getDraftMedia_(draft.draftId).find(function(item) { return item.kind === "audio"; });
+      if (full) appendDraftMedia_(draft.draftId, { kind: "demo_audio", fileId: full.fileId, caption: "Demo", fileSize: full.fileSize || 0, mimeType: full.mimeType || "" }, null);
+      saveAndPrompt_("ADM_REMIX_COVER", "🖼 کاور اختصاصی ریمیکس را به‌صورت تصویر بفرست (یا برای کاور پیش‌فرض «ندارد» بنویس):");
+      return;
+    }
     const audio = remixAudioFromMessage_(message);
     if (!audio) { sendMessage_(chatId, "فایل دمو معتبر MP3 بفرست.", cancelKeyboard_()); return; }
     if (audio.invalid) { sendMessage_(chatId, "فقط فایل MP3 برای دمو پذیرفته می‌شود.", cancelKeyboard_()); return; }
@@ -15186,6 +15255,7 @@ function handleAdminRemixMessage_(message, session) {
     return;
   }
   if (session.state === "ADM_REMIX_COVER") {
+    if (skip) { saveAndPrompt_("ADM_REMIX_CODE", "🔠 اگر برای این ریمیکس کد داری بفرست؛ وگرنه «ندارد»:"); return; }
     const photo = message.photo && message.photo.length ? message.photo[message.photo.length - 1] : null;
     const imageDoc = message.document && /^image\//i.test(String(message.document.mime_type || "")) ? message.document : null;
     if (!photo && !imageDoc) { sendMessage_(chatId, "کاور را به‌صورت عکس یا فایل تصویری بفرست.", cancelKeyboard_()); return; }
@@ -15234,6 +15304,257 @@ function handleAdminRemixMessage_(message, session) {
     showAdminRemixChannels_(chatId, uid, draft);
     return;
   }
+}
+// ───────────────────── 🎧 پنل ریمیکس پاشا (خانه) ─────────────────────
+function showRemixPanelHome_(chatId, uid, msgId) {
+  if (!isAdmin_(uid)) { sendMessage_(chatId, t_(uid, "PANEL_DENIED"), userKeyboard_(uid)); return; }
+  if (!hasAdminPermission_(uid, "submissions")) { sendMessage_(chatId, "⛔ نقش تو اجازهٔ انتشار ندارد.", userKeyboard_(uid)); return; }
+  const all = getAllSubmissions_();
+  const count = function(st) { return all.filter(function(x) { return x.status === st; }).length; };
+  const queued = count("approved") + count("publishing");
+  const lines = [
+    "🎧 پنل ریمیکس پاشا",
+    "━━━━━━━━━━━━━━━━━━",
+    "⏳ در انتظار بررسی: " + count("pending") + " · 🗓 صف انتشار: " + queued,
+    "✅ منتشرشده: " + count("published") + (count("failed") ? " · ⚠️ ناموفق: " + count("failed") : ""),
+    "",
+    "برای گذاشتن ریمیکس، «➕ انتشار ریمیکس جدید» را بزن؛ همهٔ اطلاعات با چند پیام پشت‌سرهم گرفته می‌شود."
+  ].join("\n");
+  const rows = [
+    [{ text: "➕ انتشار ریمیکس جدید", callback_data: "d:mus:new" }],
+    [{ text: "⚡️ انتشار سریع (۴ مرحله)", callback_data: "rxfast:start" }],
+    [{ text: "🗓 صف انتشار", callback_data: "d:mus:list:queue:0" }, { text: "⏳ منتظر تأیید", callback_data: "d:mus:list:pending:0" }],
+    [{ text: "💎 ریمیکس‌های VIP", callback_data: "d:mus:vip" }, { text: "🧾 سفارش‌ها", callback_data: "d:mus:orders" }],
+    [{ text: "🔄 بازخوانی", callback_data: "rxfast:home" }]
+  ];
+  sendOrEditAdminPanel_(chatId, msgId, lines, { inline_keyboard: rows });
+}
+// ───────────────────── ⚡️ انتشار سریع ریمیکس (۴ مرحله) ─────────────────────
+// مسئله: جریان قدیمی ۱۲ مرحلهٔ اجباری داشت و هر مرحله یک پیام/دکمه جدا بود.
+// حل: همه‌چیز در یک بستهٔ قابل‌ارسال به‌هر‌ترتیب گرفته می‌شود و فقط یک تأیید پایانی دارد:
+//   ۱) کاور + MP3 را در هر ترتیبی بفرست  ۲) عنوان (یا کپشنِ کاور خودش عنوان می‌شود)
+//   ۳) یک پیام اختیاری: هنرمند / feat / ژانر / کپشن / لینک‌ها (هر خط «کلید: مقدار»)
+//   ۴) ✅ ثبت و صف انتشار (یا 🚀 انتشار فوری)
+// اگر چیزی نبود، مقادیر قبلی پیش‌نویس (هنرمند پروفایل، کانال پیش‌فرض، دمو = فایل کامل) پر می‌شود.
+const RX_FAST_KEYS_ = [
+  { key: "title", fa: "عنوان" }, { key: "artists", fa: "هنرمند" }, { key: "feat", fa: "همراه" },
+  { key: "genres", fa: "ژانر" }, { key: "story", fa: "کپشن" }, { key: "remixer", fa: "ریمیکسر" }
+];
+function rxFastParseText_(text) {
+  const out = {};
+  String(text || "").split(/\r?\n/).forEach(function(line) {
+    const m = String(line).match(/^\s*([^:：]{2,24})\s*[:：]\s*([\s\S]+)$/);
+    if (!m) return;
+    const label = m[1].trim();
+    const value = m[2].trim();
+    const hit = RX_FAST_KEYS_.find(function(k) {
+      return label === k.key || label === k.fa || label === "featuring" || label === "artist" || label === "caption" || label === "genre";
+    });
+    if (!hit || !value) return;
+    out[hit.key] = value;
+  });
+  return out;
+}
+function rxFastBundle_(draft) {
+  const media = getDraftMedia_(draft.draftId);
+  return {
+    cover: media.find(function(m) { return m.kind === "photo"; }) || null,
+    audio: media.find(function(m) { return m.kind === "audio"; }) || null
+  };
+}
+function showFastRemixPanel_(chatId, uid, draft, prefix, editMsgId) {
+  const b = rxFastBundle_(draft);
+  const d = draft.data || {};
+  const details = d.requestDetails || {};
+  const autoTitle = String(d.title || (b.cover && b.cover.caption ? String(b.cover.caption).split(/\r?\n/)[0] : "") || "").trim();
+  if (!d.title && autoTitle) { d.title = truncate_(autoTitle, 120); draft.data = d; }
+  const lines = [
+    prefix ? prefix + "\n\n" : "",
+    "⚡️ انتشار سریع ریمیکس",
+    "━━━━━━━━━━━━━━━━━━",
+    (b.cover ? "✅" : "▫️") + " کاور" + (b.cover ? "" : " — یک عکس یا ویدیو بفرست") +
+      "\n" + (b.audio ? "✅" : "▫️") + " فایل MP3 کامل" + (b.audio ? "" : " — فایل صوتی را بفرست"),
+    "📀 عنوان: " + (d.title ? "«" + truncate_(d.title, 60) + "»" : "— (از کپشن کاور یا پیام بعدی)"),
+    "🎤 هنرمند: " + (d.artists ? d.artists : "— (از پروفایل پر می‌شود)") + (d.featuring ? " feat. " + d.featuring : ""),
+    d.genres && d.genres.length ? "🏷 ژانر: " + d.genres.join("، ") : "",
+    "💎 نوع: " + (details.vipOnly ? "VIP پولی" : "عمومی") + " · ⬇️ دانلود: " + (details.downloadEnabled === false ? "خاموش" : "روشن"),
+    "",
+    "می‌توانی همین حالا همه‌چیز را در یک پیام هم بفرستی؛ مثلاً:",
+    "عنوان: Night Drive\nهنرمند: Remix Paashaa\nهمراه: Sina\nژانر: Trap, Dark\nکپشن: نسخهٔ ریمیکس رسمی"
+  ].filter(function(x) { return x !== ""; }).join("\n");
+  const ready = !!(b.cover && b.audio);
+  const rows = [];
+  if (ready) rows.push([{ text: "✅ ثبت و صف انتشار", callback_data: "rxfast:save:" + draft.draftId }]);
+  rows.push([{ text: "🚀 انتشار فوری", callback_data: "rxfast:pub:" + draft.draftId }, { text: (details.vipOnly ? "🌍 عمومی" : "💎 VIP پولی"), callback_data: "rxfast:vip:" + draft.draftId }]);
+  rows.push([{ text: (details.downloadEnabled === false ? "🟢 روشن‌کردن" : "🔴 خاموش‌کردن") + " دکمهٔ دانلود", callback_data: "rxfast:dl:" + draft.draftId },
+    { text: "📡 کانال‌ها", callback_data: "rxfast:ch:" + draft.draftId }]);
+  rows.push([{ text: "❌ لغو", callback_data: "rxfast:cancel:" + draft.draftId }]);
+  sendOrEditAdminPanel_(chatId, editMsgId, lines, { inline_keyboard: rows });
+}
+function startFastRemixFlow_(chatId, uid) {
+  if (!isAdmin_(uid)) { sendMessage_(chatId, t_(uid, "PANEL_DENIED")); return; }
+  if (!hasAdminPermission_(uid, "submissions")) { sendMessage_(chatId, "⛔ نقش تو اجازهٔ انتشار ندارد."); return; }
+  const active = getSession_("M:" + uid);
+  if (active && String(active.state).indexOf("RXFAST_") === 0) {
+    const prevDraft = getMusicDraft_((active.data || {}).draftId);
+    if (prevDraft && prevDraft.status === "open") {
+      const b = rxFastBundle_(prevDraft);
+      if (b.cover || b.audio) { showFastRemixPanel_(chatId, uid, prevDraft, "ℹ️ پیش‌نویس باز قبلی‌ات ادامه داده شد."); return; }
+      try { deleteDraftCompletely_(prevDraft.draftId); } catch (e) {}
+    }
+  }
+  const now = new Date();
+  const draft = {
+    draftId: newId_("RQF"), userId: String(uid), mode: "simple", status: "open", createdAt: now, updatedAt: now,
+    data: {
+      title: "", artists: sanitizeArtistName_((getUserById_(uid) || {}).rapName || ""), featuring: "", genres: [],
+      channels: defaultAdminRemixChannels_(uid), channelTemplates: {}, scheduledAtValue: "",
+      requestDetails: { isRemix: true, remixer: "", genres: [], story: "", remixCode: "", vipOnly: false, vipPrice: 0, downloadEnabled: true }
+    }
+  };
+  saveMusicDraft_(draft);
+  rxFastTouch_(uid, draft, "RXFAST_BUNDLE");
+  showFastRemixPanel_(chatId, uid, draft, "⚡️ سریع‌ترین راه: کاور و فایل MP3 را بفرست، بعد یک «✅ ثبت».");
+}
+function rxFastTouch_(uid, draft, state) {
+  if (!draft.data) draft.data = {};
+  draft.data.lastTouchedAt = nowMs_();
+  saveMusicDraft_(draft);
+  setSession_("M:" + uid, state || "RXFAST_BUNDLE", { draftId: draft.draftId });
+}
+function rxFastDraft_(uid, session) {
+  const id = session && session.data && session.data.draftId;
+  const draft = id ? getMusicDraft_(id) : null;
+  if (!draft || String(draft.userId) !== String(uid) || draft.status !== "open") return null;
+  return draft;
+}
+function handleFastRemixMessage_(message, session) {
+  const uid = String(message.from.id); const chatId = String(message.chat.id);
+  const draft = rxFastDraft_(uid, session);
+  if (!draft) { clearSession_("M:" + uid); sendMessage_(chatId, "پیش‌نویس انتشار پیدا نشد.", adminKeyboard_(uid)); return; }
+  const text = String(message.text || message.caption || "").trim();
+  const d = draft.data || (draft.data = {});
+  const details = d.requestDetails || (d.requestDetails = {});
+  // ۱) رسانه: کاور و MP3 در هر مرحله‌ای قابل ارسال‌اند (به‌جای دو مرحلهٔ اجباری)
+  if (isMusicMediaMessage_(message)) {
+    const info = classifyMusicMedia_(message);
+    if (info && info.kind === "audio") {
+      if (!isMp3Media_(info)) { sendMessage_(chatId, t_(uid, "STEP_AUDIO_ONLY_MP3")); return; }
+      if (Number(info.fileSize || 0) > getMaxAudioMb_() * 1024 * 1024) { sendMessage_(chatId, t_(uid, "AUDIO_TOO_BIG", { n: getMaxAudioMb_() })); return; }
+      const have = getDraftMedia_(draft.draftId).filter(function(m) { return m.kind === "audio"; });
+      if (!have.length) appendDraftMedia_(draft.draftId, { kind: "audio", fileId: info.fileId, caption: info.caption || "", fileSize: info.fileSize || 0, mimeType: info.mimeType || "" }, message);
+    } else if (info && (info.kind === "photo" || info.kind === "video")) {
+      const have = getDraftMedia_(draft.draftId).filter(function(m) { return m.kind === "photo" || m.kind === "video"; });
+      if (!have.length) appendDraftMedia_(draft.draftId, { kind: info.kind, fileId: info.fileId, caption: info.caption || "", fileSize: info.fileSize || 0, mimeType: info.mimeType || "" }, message);
+    } else { sendMessage_(chatId, "کاور (عکس/ویدیو) یا فایل MP3 بفرست."); return; }
+    if (info && info.caption) {
+      const parsed = rxFastParseText_(info.caption);
+      if (!d.title && parsed.title) d.title = truncate_(parsed.title, 120);
+      if (!d.title && info.kind !== "audio") d.title = truncate_(String(info.caption).split(/\r?\n/)[0], 120);
+      rxFastApplyParsed_(d, details, parsed);
+    }
+    rxFastTouch_(uid, draft, session.state);
+    showFastRemixPanel_(chatId, uid, draft, "✅ ثبت شد.");
+    return;
+  }
+  if (!text) { sendMessage_(chatId, "متن، کاور یا فایل MP3 بفرست."); return; }
+  // ۲) متن: «کلید: مقدار» یا یک عنوان ساده
+  const parsed = rxFastParseText_(text);
+  if (Object.keys(parsed).length) {
+    rxFastApplyParsed_(d, details, parsed);
+    draft.data = d;
+    rxFastTouch_(uid, draft, session.state);
+    showFastRemixPanel_(chatId, uid, draft, "✅ اطلاعات به‌روز شد.");
+    return;
+  }
+  if (text.length >= 2) {
+    d.title = truncate_(stripLinks_(text), 120);
+    draft.data = d;
+    rxFastTouch_(uid, draft, session.state);
+    showFastRemixPanel_(chatId, uid, draft, "📀 عنوان ثبت شد: «" + d.title + "»");
+    return;
+  }
+  sendMessage_(chatId, "عنوان یا «کلید: مقدار» بفرست.");
+}
+function rxFastApplyParsed_(d, details, parsed) {
+  if (parsed.title) d.title = truncate_(parsed.title, 120);
+  if (parsed.artists) d.artists = sanitizeArtistName_(truncate_(parsed.artists, 120));
+  if (parsed.feat) d.featuring = sanitizeArtistName_(truncate_(parsed.feat, 120));
+  if (parsed.remixer) details.remixer = truncate_(parsed.remixer, 120);
+  if (parsed.story) details.story = truncate_(parsed.story, 2500);
+  if (parsed.genres) {
+    const list = String(parsed.genres).split(/[,،|\/]+/).map(function(x) { return String(x || "").trim(); }).filter(Boolean);
+    if (list.length) { d.genres = list.slice(0, maxGenreTags_()); details.genres = d.genres.slice(); }
+  }
+}
+// ثبت سریع: همان ذخیرهٔ ریمیکس، ولی دمو لازم نیست (اگر دمو نبود، فایل کامل خودش دمو می‌شود)
+function saveFastRemixSubmission_(chatId, uid, draft, publishNow) {
+  const d = draft.data || {}, details = d.requestDetails || {};
+  const media = getDraftMedia_(draft.draftId);
+  if (!d.title || String(d.title).trim().length < 2) { sendMessage_(chatId, "📀 اول عنوان را بفرست (یا «عنوان: …»)."); return false; }
+  if (!String(d.artists || "").trim()) {
+    const rap = sanitizeArtistName_((getUserById_(uid) || {}).rapName || "");
+    if (rap) d.artists = rap;
+  }
+  if (!String(d.artists || "").trim()) { sendMessage_(chatId, "🎤 نام هنرمند را بفرست (یا «هنرمند: …»)."); return false; }
+  if (!media.some(function(m) { return m.kind === "audio"; })) { sendMessage_(chatId, "🎵 فایل MP3 ریمیکس را بفرست."); return false; }
+  if (!media.some(function(m) { return m.kind === "demo_audio"; })) {
+    const full = media.find(function(m) { return m.kind === "audio"; });
+    if (full) appendDraftMedia_(draft.draftId, { kind: "demo_audio", fileId: full.fileId, caption: "Demo", fileSize: full.fileSize || 0, mimeType: full.mimeType || "" }, null);
+  }
+  if (!Array.isArray(d.channels) || !d.channels.length) d.channels = defaultAdminRemixChannels_(uid);
+  draft.data = d;
+  saveMusicDraft_(draft);
+  return saveAdminRemixSubmission_(chatId, uid, draft, publishNow);
+}
+function handleFastRemixCallback_(cb) {
+  const uid = String(cb.from.id); const chatId = String(cb.message && cb.message.chat ? cb.message.chat.id : uid);
+  const msgId = cb.message && cb.message.message_id ? cb.message.message_id : null;
+  const parts = String(cb.data || "").split(":");
+  const action = parts[1] || "";
+  if (!isAdmin_(uid)) { answerCallbackQuery_(cb.id, t_(uid, "PANEL_DENIED")); return; }
+  if (action === "start") { answerCallbackQuery_(cb.id); startFastRemixFlow_(chatId, uid); return; }
+  if (action === "home") { answerCallbackQuery_(cb.id); showRemixPanelHome_(chatId, uid, msgId); return; }
+  const draft = getMusicDraft_(parts[2] || "");
+  if (!draft || String(draft.userId) !== String(uid) || draft.status !== "open") { answerCallbackQuery_(cb.id, "این پیش‌نویس معتبر نیست."); return; }
+  if (action === "cancel") {
+    try { deleteDraftCompletely_(draft.draftId); } catch (e) {}
+    clearSession_("M:" + uid);
+    answerCallbackQuery_(cb.id, "لغو شد.");
+    showRemixPanelHome_(chatId, uid, msgId);
+    return;
+  }
+  if (action === "dl") {
+    const details = draft.data.requestDetails || (draft.data.requestDetails = {});
+    details.downloadEnabled = details.downloadEnabled === false;
+    saveMusicDraft_(draft);
+    answerCallbackQuery_(cb.id, details.downloadEnabled ? "دکمهٔ دانلود روشن شد" : "دکمهٔ دانلود خاموش شد");
+    showFastRemixPanel_(chatId, uid, draft, "", msgId);
+    return;
+  }
+  if (action === "vip") {
+    const details = draft.data.requestDetails || (draft.data.requestDetails = {});
+    details.vipOnly = !details.vipOnly;
+    if (details.vipOnly && !details.vipPrice) details.vipPrice = Number(getSetting_("VIP_REMIX_DEFAULT_PRICE") || 50000);
+    if (!details.vipOnly) details.vipPrice = 0;
+    saveMusicDraft_(draft);
+    answerCallbackQuery_(cb.id, details.vipOnly ? "VIP — برای تغییر قیمت بعداً از کارت اثر استفاده کن" : "عمومی");
+    showFastRemixPanel_(chatId, uid, draft, "", msgId);
+    return;
+  }
+  if (action === "ch") {
+    clearSession_("M:" + uid);
+    setSession_("M:" + uid, "ADM_REMIX_CHANNELS", { draftId: draft.draftId });
+    answerCallbackQuery_(cb.id);
+    showAdminRemixChannels_(chatId, uid, draft, msgId);
+    return;
+  }
+  if (action === "save" || action === "pub") {
+    answerCallbackQuery_(cb.id, action === "pub" ? "در حال انتشار…" : "در حال ثبت…");
+    saveFastRemixSubmission_(chatId, uid, draft, action === "pub");
+    return;
+  }
+  answerCallbackQuery_(cb.id, "دکمه نامعتبر است.");
 }
 function defaultAdminRemixChannels_(uid) {
   const all = activePublishChannels_();
@@ -15312,8 +15633,12 @@ function saveAdminRemixSubmission_(chatId, uid, draft, publishNow) {
   const media = getDraftMedia_(draft.draftId);
   if (!data.title || !data.artists) { sendMessage_(chatId, "نام ریمیکس و آرتیست اصلی لازم است."); return false; }
   if (!media.some(function(item) { return item.kind === "audio"; })) { sendMessage_(chatId, "فایل کامل MP3 ریمیکس لازم است."); return false; }
-  if (!media.some(function(item) { return item.kind === "demo_audio"; })) { sendMessage_(chatId, "فایل دمو MP3 لازم است."); return false; }
-  if (!media.some(function(item) { return item.kind === "photo"; })) { sendMessage_(chatId, "کاور اختصاصی ریمیکس لازم است."); return false; }
+  if (!media.some(function(item) { return item.kind === "demo_audio"; })) {
+    // ۰.۱۷: دمو اجباری نیست؛ اگر نفرستادی، فایل کامل به‌جای دمو منتشر می‌شود.
+    const fullAudio = media.find(function(item) { return item.kind === "audio"; });
+    if (fullAudio) appendDraftMedia_(draft.draftId, { kind: "demo_audio", fileId: fullAudio.fileId, caption: "Demo", fileSize: fullAudio.fileSize || 0, mimeType: fullAudio.mimeType || "" }, null);
+  }
+  // کاور اجباری نیست؛ کاور پیش‌فرض کانال استفاده می‌شود.
   if (!selected.length) { sendMessage_(chatId, "حداقل یک کانال انتشار انتخاب کن."); return false; }
   const active = activePublishChannels_().filter(function(ch) { return selected.indexOf(String(ch.id)) >= 0; });
   if (!active.length) { sendMessage_(chatId, "کانال انتخاب‌شده دیگر فعال نیست؛ دوباره انتخاب کن."); return false; }
