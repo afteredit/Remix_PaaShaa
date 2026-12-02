@@ -9,7 +9,7 @@
  * نسخه: 1.1.0 — انتشار سریع ریمیکس + سه پنل (مالک/ریمیکس پاشا/کاربر)، بدون رمز
  */
 const APP = {
-  VERSION: "1.2.0",
+  VERSION: "1.3.0",
   TZ: "Asia/Tehran",
   SHEETS: {
     SETTINGS: "Settings", USERS: "Users", SESSIONS: "Sessions", STARTS: "Starts",
@@ -184,6 +184,12 @@ const DEFAULT_SETTINGS = {
   MUSIC_PREVIEW_SECONDS: "30", MUSIC_DOWNLOAD_DELETE_SECONDS: "60",
   POST_SHOW_LINK_BUTTONS: "false",
   POST_ARTIST_LABEL: "Artist", POST_ARTIST_EMOJI: "🔥", POST_TITLE_EMOJI: "🖤",
+  // متن‌های قالب‌های جهانی (سبک Trap Nation / NCS / Selected)
+  POST_SUPPORT_CHANNEL_TEXT: "Support the channel",
+  POST_SUPPORT_ARTIST_LABEL: "Support the artist",
+  POST_PHOTO_CREDIT_LABEL: "",
+  POST_FREE_USE_TEXT: "این آهنگ برای استفاده در ویدیو/استوری آزاد است؛ فقط همین متن اعتباردهی را زیر ویدیوت بگذار:",
+  POST_CURATOR_TAGLINE: "Music on a new level.",
   POST_OUT_NOW_TEXT: "OUT NOW 🕊", POST_COMING_SOON_TEXT: "COMING SOON ⏳",
   HASHTAG_BRAND: "RapEvils", HASHTAG_FIXED: "NewMusic,Rap,HipHop",
   // ── هشتگ آرتیست‌های ریمیکس‌شده (۰.۱۸) ──
@@ -818,6 +824,9 @@ const MSG = {
     BTN_REMIX_CHANNEL: "📢 کانال ریمیکس‌ها", BTN_ABOUT: "ℹ️ دربارهٔ بات",
     BTN_ORDER_BEAT: "🎹 سفارش بیت", BTN_ORDER_MIX: "🎚 سفارش میکس‌ومستر", BTN_MY_ORDERS: "🧾 سفارش‌های من",
     POST_TEMPLATE_REMIX: "🎙 قالب ریمیکس",
+    POST_TEMPLATE_NATION: "🌐 سبک Trap Nation",
+    POST_TEMPLATE_NCS: "🎧 سبک NCS",
+    POST_TEMPLATE_CURATOR: "💠 سبک Selected / Proximity",
     // ── نسخهٔ ۰.۱۳: اشتراک، قالب‌ها و لینک هنرمند ──
     VIP_PANEL_TITLE: "💎 باشگاه اشتراک فلورا",
     VIP_STATUS_NONE: "🚫 اشتراک فعال نداری. با اشتراک می‌توانی اثرت را در همهٔ کانال‌های ویژه منتشر کنی.",
@@ -1150,6 +1159,9 @@ const MSG = {
     BTN_REMIX_CHANNEL: "📢 Remix channel", BTN_ABOUT: "ℹ️ About the bot",
     BTN_ORDER_BEAT: "🎹 Order a beat", BTN_ORDER_MIX: "🎚 Order mix & master", BTN_MY_ORDERS: "🧾 My orders",
     POST_TEMPLATE_REMIX: "🎙 Remix template",
+    POST_TEMPLATE_NATION: "🌐 Trap Nation style",
+    POST_TEMPLATE_NCS: "🎧 NCS style",
+    POST_TEMPLATE_CURATOR: "💠 Selected / Proximity style",
     VIP_PANEL_TITLE: "💎 Flora subscription club",
     VIP_STATUS_NONE: "🚫 No active subscription. Subscribe to publish on premium channels.",
     VIP_STATUS_ACTIVE: "✅ Active plan: {p}\\n⏳ Valid until: {e}\\n🎵 This period: {u}/{q}\\n📡 Channels: {c}",
@@ -11980,6 +11992,22 @@ const POST_TEMPLATES_ = {
   remix: {
     key: "remix", cover: true, audio: "preview", downloadOnCover: false, linkButtons: false,
     labelKey: "POST_TEMPLATE_REMIX", desc: "قالب انتشار ریمیکس: کاور داستان‌دار + دمو + کد ریمیکس و دکمهٔ دریافت"
+  },
+  // ── سه قالب الگوگرفته از بزرگ‌ترین کانال‌های ریمیکس/پروموت دنیا ──
+  nation: {
+    key: "nation", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
+    labelKey: "POST_TEMPLATE_NATION",
+    desc: "سبک Trap Nation / Trap City: «♫» + دانلود + حمایت از کانال و هنرمند + خط اعتبار کپی‌رایت"
+  },
+  ncs: {
+    key: "ncs", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
+    labelKey: "POST_TEMPLATE_NCS",
+    desc: "سبک NCS: متن آمادهٔ اعتباردهی (Track / Music provided by / Free Download) + پیام استفادهٔ آزاد"
+  },
+  curator: {
+    key: "curator", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
+    labelKey: "POST_TEMPLATE_CURATOR",
+    desc: "سبک Selected / Proximity / MrSuicideSheep: «Music on a new level» + بلوک لینک‌های کانال و هنرمند"
   }
 };
 function postTemplateKeys_() { return Object.keys(POST_TEMPLATES_); }
@@ -12528,6 +12556,69 @@ function templateFooterBlocks_(sub, ch, opts) {
   if (footer) blocks.push(o.plainFooter ? footer : htmlEscape_(footer));
   return blocks;
 }
+// ── قالب‌های جهانی: بلوک‌های مشترک سبک «کانال‌های بزرگ ریمیکس/پروموت» ──
+// هر سه قالب از یک منطق مشترک استفاده می‌کنند: خط هنرمند، بلوک نقل‌قول، لینک‌ها،
+// دعوت به حمایت، و در انتها متن آماده برای کپی (اعتباردهی). همه با تنظیمات عوض می‌شوند.
+function globalStyleSupportBlock_(sub, sub_headline) {
+  const details = (sub && sub.request && sub.request.details) || {};
+  const lines = [];
+  const brand = String(getSetting_("BRAND_NAME") || "Remix PaaShaa");
+  const supportChannel = String(getSetting_("POST_SUPPORT_CHANNEL_TEXT") || "Support the channel").trim();
+  const target = channelTelegramTarget_(null);
+  if (supportChannel) lines.push("♫ " + htmlEscape_(supportChannel) + (target ? "  ➥ " + linkHtml_(target.url, target.label) : "") + " · " + htmlEscape_(brand));
+  const artistSupport = String(getSetting_("POST_SUPPORT_ARTIST_LABEL") || "Support the artist").trim();
+  const artistLinks = Array.isArray(details.artistLinks) ? details.artistLinks.filter(function(l) { return l && l.url; }) : [];
+  if (artistSupport) {
+    if (artistLinks.length) {
+      lines.push("♫ " + htmlEscape_(artistSupport));
+      artistLinks.slice(0, 4).forEach(function(l) {
+        lines.push("　● " + linkHtml_(l.url, String(l.label || platformMeta_(l.platform || platformFor_(l.url)).label)));
+      });
+    } else {
+      const name = String(sub.artists || "").trim();
+      if (name) lines.push("♫ " + htmlEscape_(artistSupport) + ": " + htmlEscape_(formatArtistNames_(name)));
+    }
+  }
+  return lines.join("\n");
+}
+function creditTemplateLines_(sub) {
+  // متن آمادهٔ کپی برای کسی که این آهنگ را در ویدیوی خودش استفاده می‌کند (سبک NCS)
+  const details = (sub && sub.request && sub.request.details) || {};
+  const artist = String(sub.artists || "").trim() || "Artist";
+  const title = String(sub.title || "").trim() || "Track";
+  const brand = String(getSetting_("BRAND_NAME") || "Remix PaaShaa");
+  const download = firstDownloadLink_(sub);
+  return "Track: " + artist + " – " + title + "\n" +
+    "Music provided by " + brand + ".\n" +
+    (download ? "Free Download / Stream: " + download + "\n" : "") +
+    (details.remixCode ? "ID: " + details.remixCode : "").trim();
+}
+function firstDownloadLink_(sub) {
+  const visible = (sub && sub.platformVisible) || {};
+  const links = ((sub && sub.links) || []).filter(function(l) { return l && l.url && visible[l.platform] !== false; });
+  return links.length ? String(links[0].url) : "";
+}
+function channelLinksBlock_(sub) {
+  // بلوک «[Channel] / [Artist]» سبک Selected و Proximity
+  const brand = String(getSetting_("BRAND_NAME") || "Remix PaaShaa");
+  const target = channelTelegramTarget_(null);
+  const details = (sub && sub.request && sub.request.details) || {};
+  const artistLinks = Array.isArray(details.artistLinks) ? details.artistLinks.filter(function(l) { return l && l.url; }) : [];
+  const lines = ["[" + htmlEscape_(brand) + "]"];
+  if (target) lines.push("• " + linkHtml_(target.url, target.label));
+  ["Instagram", "Spotify", "SoundCloud", "YouTube"].forEach(function(platform) {
+    const link = ((sub && sub.links) || []).find(function(l) { return l && l.url && platformMeta_(l.platform || platformFor_(l.url)).label === platform; });
+    if (link) lines.push("• " + linkHtml_(link.url, platform));
+  });
+  if (artistLinks.length) {
+    lines.push("[" + htmlEscape_(formatArtistNames_(sub.artists || "")) + "]");
+    artistLinks.slice(0, 5).forEach(function(l) {
+      lines.push("• " + linkHtml_(l.url, String(l.label || platformMeta_(l.platform || platformFor_(l.url)).label)));
+    });
+  }
+  return lines.join("\n");
+}
+
 function buildTemplateCaption_(submission, channel, options) {
   const sub = submission || {};
   const ch = channel || null;
@@ -12558,6 +12649,53 @@ function buildTemplateCaption_(submission, channel, options) {
     if (details.remixCode) blocks.push("🔠 <b>کد ریمیکس: " + htmlEscape_(details.remixCode) + "</b>");
     if (custom) blocks.push("📖 " + htmlEscape_(custom).replace(/\r?\n/g, "\n"));
     if (details.vipOnly) blocks.push("💎 این ریمیکس ویژهٔ اعضای VIP است.");
+  } else if (tplKey === "nation") {
+    // سبک Trap Nation / Trap City: عنوان خام، هنرمند، دانلود، حمایت از کانال و هنرمند
+    const download = firstDownloadLink_(sub);
+    blocks.push("♫ " + htmlEscape_(titleRaw) + " 🔥");
+    if (artistLine) blocks.push("🎤 " + htmlEscape_(artistLine));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+    const genres = genresForSubmission_(sub);
+    if (genres.length) blocks.push("🎵 " + genres.map(function(g) { return htmlEscape_(g.replace(/_/g, " ")); }).join(" · "));
+    if (download) blocks.push("♫ <b>Download Link</b> ♫\n➥ " + linkHtml_(download, "Free Download"));
+    if (custom) blocks.push("📖 " + htmlEscape_(custom));
+    const support = globalStyleSupportBlock_(sub, "Support the channel");
+    if (support) blocks.push(support);
+    const photographer = String(getSetting_("POST_PHOTO_CREDIT_LABEL") || "").trim();
+    if (photographer) blocks.push("♫ " + htmlEscape_(photographer) + " ♫");
+  } else if (tplKey === "ncs") {
+    // سبک NCS: دانلود رایگان، بلوک لینک کانال/هنرمند و متن آمادهٔ اعتباردهی
+    const download = firstDownloadLink_(sub);
+    blocks.push("🎧 <b>" + htmlEscape_(titleRaw) + "</b>");
+    if (artistLine) blocks.push("🎤 " + htmlEscape_(artistLine));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+    if (download) blocks.push("Free Download / Stream ➥ " + linkHtml_(download, "ncs.link"));
+    else blocks.push("Free Download / Stream ➥ دکمهٔ دانلود زیر پست");
+    if (custom) blocks.push("📖 " + htmlEscape_(custom));
+    const linksBlock = channelLinksBlock_(sub);
+    if (linksBlock) blocks.push(linksBlock);
+    const freeText = String(getSetting_("POST_FREE_USE_TEXT") || "این آهنگ برای استفاده در ویدیو/استوری آزاد است؛ فقط همین متن اعتباردهی را زیر ویدیوت بگذار:").trim();
+    if (freeText) blocks.push("📄 " + htmlEscape_(freeText));
+    const credit = creditTemplateLines_(sub).trim();
+    if (credit) blocks.push("📋 <blockquote>" + htmlEscape_(credit) + "</blockquote>");
+  } else if (tplKey === "curator") {
+    // سبک Selected / Proximity / MrSuicideSheep: تیتر برند + هنرمند + دانلود + بلوک لینک‌ها
+    const brand = String(getSetting_("BRAND_NAME") || "Remix PaaShaa");
+    const tagline = String(getSetting_("POST_CURATOR_TAGLINE") || "Music on a new level.").trim();
+    blocks.push("🎵 <b>" + htmlEscape_(brand) + "</b> · " + htmlEscape_(tagline));
+    if (artistLine) blocks.push("🎤 " + htmlEscape_(artistLine));
+    blocks.push("<blockquote>" + htmlEscape_(titleRaw) + "\n" + htmlEscape_(templateOutNowText_(sub)) + "</blockquote>");
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+    const genres = genresForSubmission_(sub);
+    if (genres.length) blocks.push("🎧 " + genres.map(function(g) { return htmlEscape_(g.replace(/_/g, " ")); }).join(" · "));
+    if (custom) blocks.push("📖 " + htmlEscape_(custom));
+    const linksBlock = channelLinksBlock_(sub);
+    if (linksBlock) blocks.push(linksBlock);
+    const download = firstDownloadLink_(sub);
+    if (download) blocks.push("⬇️ " + linkHtml_(download, "Download / Stream"));
   } else if (tplKey === "vip") {
     const badge = String(getSetting_("POST_VIP_BADGE") || "💎 VIP");
     blocks.push("━━━━━━━━ " + badge + " ━━━━━━━━");
@@ -12596,23 +12734,42 @@ function buildTemplateCaption_(submission, channel, options) {
   }
 
   const links = templateLinksBlock_(sub);
-  if (links && tplKey !== "audio_only") blocks.push(links);
+  const linksInline = tplKey === "ncs" || tplKey === "curator";
+  if (links && tplKey !== "audio_only" && !linksInline) blocks.push(links);
   const advLine = ownerAdvertiseLine_(sub);
   if (advLine) blocks.push(advLine);
   const igLine = igCaptionBlock_(sub);
   if (igLine) blocks.push(igLine);
+  let tags = "";
+  let artistTags = "";
   if (opts.includeHashtags !== false && tplKey !== "audio_only") {
-    const tags = buildPostHashtags_(sub);
+    tags = buildPostHashtags_(sub);
     if (tags) blocks.push(tags);
-    const artistTags = artistHashtagsSection_(sub);
+    artistTags = artistHashtagsSection_(sub);
     if (artistTags) blocks.push(artistTags);
   }
-  templateFooterBlocks_(sub, ch, opts).forEach(function(x) { blocks.push(x); });
+  const footerBlocks = templateFooterBlocks_(sub, ch, opts);
+  footerBlocks.forEach(function(x) { blocks.push(x); });
 
   let caption = blocks.filter(Boolean).join("\n\n").trim();
+  // سقف کپشن تلگرام ۱۰۲۴ نویسه است. به‌جای جای‌گزینی خام با یک متن کوتاه،
+  // اول بلوک‌های کم‌اهمیت‌تر حذف می‌شوند تا خودِ قالب و لینک‌ها زنده بمانند.
   if (caption.length > 1024) {
-    const short = [artistLine ? "🎤 " + artistLine : "", "💿 " + htmlEscape_(titleRaw)].filter(Boolean).join("\n");
-    caption = (short + "\n\n" + (links ? links.split("\n").slice(0, 3).join("\n") : "")).trim().slice(0, 1000);
+    // ترتیب حذف: حاشیه‌ها اول، بعد هشتگ آرتیست‌ها؛ هشتگ اصلی آخر از همه حذف می‌شود.
+    const dropOrder = [advLine, igLine, artistTags, tags];
+    dropOrder.forEach(function(chunk) {
+      if (caption.length <= 1024 || !chunk) return;
+      caption = blocks.filter(function(b) { return b && b !== chunk; }).filter(Boolean).join("\n\n").trim();
+    });
+    // حذف بلوک‌های «حمایت» سبک‌های جهانی از انتها
+    while (caption.length > 1024) {
+      const parts = caption.split("\n\n");
+      const idx = parts.map(function(x, i) { return /^♫ (Support|Our Friends)/.test(x) ? i : -1; }).filter(function(i) { return i >= 0; }).pop();
+      if (idx === undefined) break;
+      parts.splice(idx, 1);
+      caption = parts.join("\n\n").trim();
+    }
+    if (caption.length > 1024) caption = caption.slice(0, 1020).trim() + "…";
   }
   return caption;
 }
@@ -13421,6 +13578,9 @@ function settingLabelFa_(key) {
     POST_VIP_BADGE: "نشان VIP در پست", POST_STORY_LABEL: "برچسب قالب استوری",
     POST_ARTIST_LABEL: "برچسب هنرمند در پست", POST_OUT_NOW_TEXT: "متن «همین حالا بیرون»",
     POST_FREESTYLE_TEXT: "برچسب پست فری‌استایل", HASHTAG_BRAND: "هشتگ برند",
+    POST_SUPPORT_CHANNEL_TEXT: "خط «حمایت از کانال» در قالب‌های جهانی",
+    POST_SUPPORT_ARTIST_LABEL: "خط «حمایت از هنرمند»", POST_PHOTO_CREDIT_LABEL: "اعتبار عکاس/طراح کاور",
+    POST_FREE_USE_TEXT: "متن استفادهٔ آزاد (سبک NCS)", POST_CURATOR_TAGLINE: "شعار برند (سبک Selected)",
     HASHTAG_MODES: "هشتگ‌های نوع ارسال", HASHTAG_ARTISTS_SECTION: "بخش هشتگ آرتیست‌های ریمیکس",
     POST_REMIXED_ARTISTS_LABEL: "برچسب آرتیست اصلی در کپشن", POST_ARTIST_HASHTAGS_LABEL: "عنوان بخش هشتگ آرتیست‌ها",
     IG_PROMO_ENABLED: "پروموت اینستاگرام", IG_PROMO_IN_CAPTION: "خط دعوت اینستاگرام در کپشن",
@@ -13467,7 +13627,7 @@ const DASH_SETTING_GROUPS_ = {
   fj: { icon: "🌐", label: "عضویت اجباری", permission: "settings", desc: "وضعیت و کانال‌های عضویت اجباری",
     keys: ["FJ_ENABLED"] },
   txt: { icon: "📝", label: "متن‌ها و قالب پست", permission: "settings", desc: "متن پیام‌ها، برچسب‌های پست و هشتگ‌ها",
-    keys: ["WELCOME_TEXT", "MAINTENANCE_TEXT", "REG_DONE_TEXT", "FJ_TEXT", "VIP_REQUIRED_MESSAGE", "MUSIC_PENDING_TEXT", "MUSIC_AUTO_TEXT", "INACTIVE_TEXT", "SUPPORT_CLOSED_TEXT", "POST_ARTIST_LABEL", "POST_OUT_NOW_TEXT", "POST_VIP_BADGE", "POST_STORY_LABEL", "POST_FREESTYLE_TEXT", "POST_TELEGRAM_LINK", "HASHTAG_BRAND", "HASHTAG_MODES", "HASHTAG_ARTISTS_SECTION", "POST_REMIXED_ARTISTS_LABEL", "POST_ARTIST_HASHTAGS_LABEL", "IG_PROMO_TEXT", "IG_PROMO_BUTTON", "IG_PROMO_HASHTAG", "IG_PROMO_IN_CAPTION", "MUSIC_GENRES", "MAX_GENRE_TAGS", "ARTIST_LINK_PLATFORMS", "ARTIST_LINK_MAX_VERSIONS", "WELCOME_TEXT_EN", "MAINTENANCE_TEXT_EN", "REG_DONE_TEXT_EN", "MUSIC_PENDING_TEXT_EN", "MUSIC_AUTO_TEXT_EN", "INACTIVE_TEXT_EN", "SUPPORT_CLOSED_TEXT_EN"] },
+    keys: ["WELCOME_TEXT", "MAINTENANCE_TEXT", "REG_DONE_TEXT", "FJ_TEXT", "VIP_REQUIRED_MESSAGE", "MUSIC_PENDING_TEXT", "MUSIC_AUTO_TEXT", "INACTIVE_TEXT", "SUPPORT_CLOSED_TEXT", "POST_ARTIST_LABEL", "POST_OUT_NOW_TEXT", "POST_VIP_BADGE", "POST_STORY_LABEL", "POST_FREESTYLE_TEXT", "POST_TELEGRAM_LINK", "POST_SUPPORT_CHANNEL_TEXT", "POST_SUPPORT_ARTIST_LABEL", "POST_PHOTO_CREDIT_LABEL", "POST_FREE_USE_TEXT", "POST_CURATOR_TAGLINE", "HASHTAG_BRAND", "HASHTAG_MODES", "HASHTAG_ARTISTS_SECTION", "POST_REMIXED_ARTISTS_LABEL", "POST_ARTIST_HASHTAGS_LABEL", "IG_PROMO_TEXT", "IG_PROMO_BUTTON", "IG_PROMO_HASHTAG", "IG_PROMO_IN_CAPTION", "MUSIC_GENRES", "MAX_GENRE_TAGS", "ARTIST_LINK_PLATFORMS", "ARTIST_LINK_MAX_VERSIONS", "WELCOME_TEXT_EN", "MAINTENANCE_TEXT_EN", "REG_DONE_TEXT_EN", "MUSIC_PENDING_TEXT_EN", "MUSIC_AUTO_TEXT_EN", "INACTIVE_TEXT_EN", "SUPPORT_CLOSED_TEXT_EN"] },
   sys: { icon: "🧹", label: "نگهداری و امنیت", permission: "settings", desc: "بکاپ، پاک‌سازی و عمر نشست",
     keys: ["BACKUP_ENABLED", "BACKUP_FOLDER_NAME", "AUTO_DELETE_DRAFTS_DAYS", "CLEANUP_INTERVAL_HOURS", "SESSION_TTL_HOURS", "LOGIN_TTL_DAYS", "ADMIN_IDS"] },
   tech: { icon: "🛠", label: "پیشرفته و فنی", permission: "settings", desc: "سهمیه‌ها، تحلیل صدا و کلیدهای امنیتی",
