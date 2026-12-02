@@ -9,7 +9,7 @@
  * نسخه: 1.1.0 — انتشار سریع ریمیکس + سه پنل (مالک/ریمیکس پاشا/کاربر)، بدون رمز
  */
 const APP = {
-  VERSION: "1.4.0",
+  VERSION: "1.5.0",
   TZ: "Asia/Tehran",
   SHEETS: {
     SETTINGS: "Settings", USERS: "Users", SESSIONS: "Sessions", STARTS: "Starts",
@@ -190,6 +190,14 @@ const DEFAULT_SETTINGS = {
   POST_PHOTO_CREDIT_LABEL: "",
   POST_FREE_USE_TEXT: "این آهنگ برای استفاده در ویدیو/استوری آزاد است؛ فقط همین متن اعتباردهی را زیر ویدیوت بگذار:",
   POST_CURATOR_TAGLINE: "Music on a new level.",
+  // کارت دمو (قالب demo_card)
+  POST_DEMO_SIGNATURE: "♪ Demo Remix ♪",
+  POST_DEMO_TG_LINE: "T.me: {}",
+  POST_DEMO_SHOW_HANDLE: "true",
+  POST_DEMO_DOWNLOAD_TEXT: "⬇️ دریافت ریمیکس",
+  POST_DEMO_LOCKED_TEXT: "🔒 دریافت از بات",
+  POST_DEMO_BUTTON_WITH_TITLE: "false",
+  POST_DEMO_LOCKED_BUTTON: "true",
   POST_OUT_NOW_TEXT: "OUT NOW 🕊", POST_COMING_SOON_TEXT: "COMING SOON ⏳",
   HASHTAG_BRAND: "RapEvils", HASHTAG_FIXED: "NewMusic,Rap,HipHop",
   // ── هشتگ آرتیست‌های ریمیکس‌شده (۰.۱۸) ──
@@ -728,6 +736,9 @@ const SETTINGS_CHOICE_OPTIONS_ = {
   IG_PROMO_IN_CAPTION: { label: "خط دعوت اینستاگرام در کپشن", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   IG_PROMO_VIDEO_UPLOAD: { label: "آپلود ویدیوی اینستاگرام در پست", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   HASHTAG_ARTISTS_SECTION: { label: "بخش هشتگ آرتیست‌های ریمیکس", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  POST_DEMO_SHOW_HANDLE: { label: "نمایش آیدی کانال زیر دمو", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  POST_DEMO_BUTTON_WITH_TITLE: { label: "نمایش نام ترک روی دکمهٔ دمو", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  POST_DEMO_LOCKED_BUTTON: { label: "دکمهٔ بات وقتی دانلود بسته است", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   POST_DOWNLOAD_BUTTON_ON_COVER: { label: "دکمهٔ دانلود روی کاور", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   DOWNLOAD_LINK_TOKEN: { label: "لینک دانلود امضاشده", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   QUEUE_ENABLED: { label: "پردازش صف‌ها", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
@@ -827,6 +838,7 @@ const MSG = {
     POST_TEMPLATE_NATION: "🌐 سبک Trap Nation",
     POST_TEMPLATE_NCS: "🎧 سبک NCS",
     POST_TEMPLATE_CURATOR: "💠 سبک Selected / Proximity",
+    POST_TEMPLATE_DEMO_CARD: "🎴 کارت دمو (کاور + دمو)",
     POST_TEMPLATE_BRUTALIST: "🖤 مینیمال درشت",
     POST_TEMPLATE_TEASER: "⚡️ تیزر تک‌پیامی",
     POST_TEMPLATE_DROP_SINGLE: "📀 دراپ تک‌پیامی",
@@ -1172,6 +1184,7 @@ const MSG = {
     POST_TEMPLATE_NATION: "🌐 Trap Nation style",
     POST_TEMPLATE_NCS: "🎧 NCS style",
     POST_TEMPLATE_CURATOR: "💠 Selected / Proximity style",
+    POST_TEMPLATE_DEMO_CARD: "🎴 Demo card (cover + demo)",
     POST_TEMPLATE_BRUTALIST: "🖤 Minimal bold",
     POST_TEMPLATE_TEASER: "⚡️ One-message teaser",
     POST_TEMPLATE_DROP_SINGLE: "📀 One-message drop",
@@ -12066,6 +12079,11 @@ const POST_TEMPLATES_ = {
     labelKey: "POST_TEMPLATE_CURATOR",
     desc: "سبک Selected / Proximity / MrSuicideSheep: «Music on a new level» + بلوک لینک‌های کانال و هنرمند"
   },
+  demo_card: {
+    key: "demo_card", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_DEMO_CARD", style: "demo", single: false, demoCard: true,
+    desc: "کارت دمو (مثل عکس): کاور/ویدیو + زیرش یک کارت دمو ۳۰ثانیه‌ای با کد ریمیکس، آیدی کانال و دکمهٔ دانلود"
+  },
   // ── ۱۰ قالب تازه (۵ تکی + ۵ چندپیامی) ──
   brutalist: {
     key: "brutalist", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
@@ -12650,7 +12668,7 @@ function templateLinksBlock_(sub, max) {
 // ─────────────────── قالب‌های تازه (تک‌پیامی و چندپیامی) ───────────────────
 // هر قالب یک «سبک» دارد که در POST_TEMPLATES_[key].style ذخیره می‌شود. متن کاور و
 // پیام‌های بعدی از همین توابع ساخته می‌شوند تا در پیش‌نمایش و انتشار یکسان باشند.
-const MULTI_MESSAGE_STYLES_ = ["dual", "carousel", "credits", "quote", "ep", "countdown", "bonus"];
+const MULTI_MESSAGE_STYLES_ = ["dual", "carousel", "credits", "quote", "ep", "countdown", "bonus", "demo"];
 // سبک‌هایی که متن کاورشان از موتور اختصاصی ساخته می‌شود (تک‌پیامی + چندپیامی)
 const STYLE_CAPTION_KEYS_ = ["brutalist", "teaser", "drop"].concat(MULTI_MESSAGE_STYLES_);
 
@@ -12737,6 +12755,15 @@ function buildStyleCoverCaption_(sub, tplKey, opts) {
     blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
     blocks.push("🗓 " + (when ? "انتشار: " + htmlEscape_(when) : "زمان انتشار به‌زودی اعلام می‌شود."));
     blocks.push("🔔 برای از دست ندادنش، کانال را روشن نگه دار.");
+  } else if (tplKey === "demo_card") {
+    blocks.push("🎧 <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+    const genres = genresForSubmission_(sub);
+    if (genres.length) blocks.push("🎵 " + genres.map(function(g) { return htmlEscape_(g.replace(/_/g, " ")); }).join(" · "));
+    if (custom) blocks.push("📖 " + htmlEscape_(custom));
+    blocks.push("🎬 دمو در پیام بعدی · ⬇️ دانلود از دکمهٔ زیر");
   } else if (tplKey === "bonus") {
     blocks.push("🎁 <b>" + htmlEscape_(titleRaw) + "</b> · <i>نسخهٔ جایزه</i>");
     blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
@@ -12762,6 +12789,10 @@ function buildStyleFollowUpMessages_(sub, styleOrKey, ch, opts) {
   const details = (sub && sub.request && sub.request.details) || {};
   const custom = String(sub.caption || "").trim();
   const msgs = [];
+  if (tplKey === "demo_card") {
+    // پیام دوم همین قالب، همان کارت دمو است که در جریان انتشار ارسال می‌شود.
+    return [];
+  }
   if (tplKey === "dual") {
     const parts = [];
     const credit = creditTemplateLines_(sub).trim();
@@ -13089,9 +13120,68 @@ function buildTemplateCaption_(submission, channel, options) {
   }
   return caption;
 }
+// ── کارت دمو (مثل پست‌های ریمیکس کانال): کاور/ویدیو + کارت دمو با دکمهٔ دانلود ──
+// ساختار پست: ۱) کاور یا ویدیو با تیتر  ۲) کارت دمو (پیام صوتی کوتاه) با کد ریمیکس
+// و آیدی کانال  ۳) دکمهٔ «دریافت ریمیکس» که کاربر را مستقیم به بات می‌برد و
+// فایل کامل همان‌جا در گفت‌وگو ارسال می‌شود.
+function demoChannelHandle_(ch) {
+  const username = String((ch && ch.username) || "").replace(/^@/, "");
+  if (username) return "@" + username;
+  const target = channelTelegramTarget_(ch);
+  if (target) {
+    const m = String(target.label || "").match(/@([A-Za-z0-9_]+)/);
+    if (m) return "@" + m[1];
+    return String(target.label || "");
+  }
+  return "";
+}
+function demoCaptionLine_(sub, ch) {
+  const details = (sub && sub.request && sub.request.details) || {};
+  const handle = demoChannelHandle_(ch) || ("@" + String(getSetting_("BOT_USERNAME") || "").replace(/^@/, ""));
+  const parts = [];
+  if (details.remixCode) parts.push("🔠 <b>کد ریمیکس: " + htmlEscape_(String(details.remixCode)) + "</b>");
+  if (handle && handle !== "@") {
+    const url = "https://t.me/" + handle.slice(1);
+    parts.push("🏷 " + linkHtml_(url, handle));
+  }
+  return parts.join("\n");
+}
+function demoDownloadKeyboard_(sub, trackId) {
+  // مثل عکس: دکمهٔ «⬇️ دریافت ریمیکس» که کاربر را به بات می‌برد تا فایل کامل همان‌جا دانلود شود.
+  const rows = [];
+  const label = String(getSetting_("POST_DEMO_DOWNLOAD_TEXT") || "⬇️ دریافت ریمیکس");
+  const track = trackId ? getMusicLibraryTrack_(trackId) : null;
+  const allowed = track ? !!(track.downloadAllowed && track.fileId)
+    : getMusicLibrary_().some(function(x) { return x.submissionId === sub.id && x.downloadAllowed && x.fileId; });
+  if (allowed) {
+    const text = track && String(track.title || "").trim() && String(getSetting_("POST_DEMO_BUTTON_WITH_TITLE") || "false") === "true"
+      ? label + " · " + String(track.title || "").slice(0, 20) : label;
+    const url = downloadDeepLink_(track ? track.trackId : String(sub.id));
+    if (url) rows.push([{ text: text, url: url }]);
+  } else if (String(getSetting_("POST_DEMO_LOCKED_BUTTON") || "true") === "true") {
+    const bot = getBotUsername_();
+    if (bot) rows.push([{ text: String(getSetting_("POST_DEMO_LOCKED_TEXT") || "🔒 دریافت از بات"), url: "https://t.me/" + bot }]);
+  }
+  // دکمهٔ «پست کانال» فقط زیر خودِ دمو می‌آید، نه روی کاور (تا لینک به خودش برنگردد).
+  const postUrl = trackId ? submissionPrimaryPostLink_(sub) : "";
+  if (postUrl) rows.push([{ text: "🔗 پست کانال", url: postUrl }]);
+  return rows.length ? { inline_keyboard: rows } : null;
+}
+
 function buildTemplateAudioCaption_(sub, ch, templateKey, trackTitle, index) {
   const tplKey = normalizeTemplateKey_(templateKey);
   const title = String(trackTitle || sub.title || "").trim();
+  if (tplKey === "demo_card") {
+    // امضای زیر دمو: «♪ Demo Remix ♪» و زیرش کارت کد ریمیکس/آیدی کانال + دکمهٔ دانلود
+    const sig = String(getSetting_("POST_DEMO_SIGNATURE") || "♪ Demo Remix ♪").trim();
+    const lines = [htmlEscape_(sig || title)];
+    const card = demoCaptionLine_(sub, ch);
+    if (card) lines.push(card);
+    const handle = demoChannelHandle_(ch);
+    const tgLine = String(getSetting_("POST_DEMO_TG_LINE") || "📢 T.me: ").replace("{}", handle);
+    if (handle && String(getSetting_("POST_DEMO_SHOW_HANDLE") || "true") === "true") lines.push("📢 " + htmlEscape_(tgLine));
+    return lines.join("\n");
+  }
   if (tplKey === "classic") {
     const lines = [htmlEscape_(title)];
     const target = channelTelegramTarget_(ch);
@@ -13104,8 +13194,19 @@ function buildTemplateAudioCaption_(sub, ch, templateKey, trackTitle, index) {
 }
 function templateDownloadMarkup_(sub, ch, templateKey, trackId) {
   const tplKey = normalizeTemplateKey_(templateKey);
+  if (tplKey === "demo_card") {
+    // کارت دمو: دکمهٔ «⬇️ دریافت ریمیکس» (لینک به بات) + اینستاگرام + پست کانال
+    const rows = [];
+    const demoKb = demoDownloadKeyboard_(sub, trackId);
+    if (demoKb) demoKb.inline_keyboard.forEach(function(r) { rows.push(r); });
+    const igRow = igPromoButtonRow_(sub);
+    if (igRow) rows.push(igRow);
+    const ccRow = ownerChannelButtonRow_(sub);
+    if (ccRow) rows.push(ccRow);
+    if (rows.length) return { inline_keyboard: rows };
+  }
   const rows = [];
-  const dl = downloadButtonMarkup_(sub, trackId || "", tplKey === "remix" ? "⬇️ دریافت ریمیکس" : "");
+  const dl = downloadButtonMarkup_(sub, trackId || "", tplKey === "remix" || tplKey === "demo_card" ? "⬇️ دریافت ریمیکس" : "");
   if (dl) dl.inline_keyboard.forEach(function(r) { rows.push(r); });
   if (tplKey === "vip" || tplKey === "story") {
     const links = (sub.links || []).filter(function(l) { return l && l.url && (sub.platformVisible || {})[l.platform] !== false; }).slice(0, 4);
@@ -13649,6 +13750,21 @@ function templateSampleSubmission_(tplKey) {
     }
   };
 }
+// برچسب کوتاه دکمه‌های گالری (بعضی برچسب‌ها برای دکمهٔ شیشه‌ای بلند هستند)
+const GALLERY_SHORT_LABELS_ = {
+  demo_card: { fa: "🎴 کارت دمو", en: "🎴 Demo card" },
+  credits_card: { fa: "🎬 کارت عوامل", en: "🎬 Credits card" },
+  story_carousel: { fa: "📖 کاروسل استوری", en: "📖 Story carousel" },
+  quote_card: { fa: "💬 کارت نقل‌قول", en: "💬 Quote card" },
+  ep_thread: { fa: "💽 تِرِد ئی‌پی", en: "💽 EP thread" },
+  drop_single: { fa: "🚀 دراپ", en: "🚀 Drop" },
+  audio_only: { fa: "🎧 فقط صدا", en: "🎧 Audio only" }
+};
+function galleryTemplateButtonLabel_(meta, key) {
+  const short = GALLERY_SHORT_LABELS_[String(key || "")];
+  if (short) return short.fa;
+  return t_("", meta.labelKey);
+}
 function showTemplateGallery_(chatId, uid, group, page, editMsgId) {
   if (!adminGate_(chatId, uid, "channel")) return;
   const g = String(group || "single");
@@ -13672,7 +13788,7 @@ function showTemplateGallery_(chatId, uid, group, page, editMsgId) {
   let buf = [];
   visible.forEach(function(k) {
     const m = POST_TEMPLATES_[k];
-    buf.push({ text: (current === k ? "✅ " : "") + t_("", m.labelKey), callback_data: "tplg:show:" + k });
+    buf.push({ text: (current === k ? "✅ " : "") + galleryTemplateButtonLabel_(m, k), callback_data: "tplg:show:" + k });
     if (buf.length === 2) { rows.push(buf); buf = []; }
   });
   if (buf.length) rows.push(buf);
@@ -13706,7 +13822,8 @@ function showTemplateGalleryDetail_(chatId, uid, tplKey, editMsgId) {
     "📝 " + meta.desc
   ];
   const followUps = buildStyleFollowUpMessages_(sample, String(meta.style || ""), null, {});
-  if (followUps.length) lines.push("🧵 پیام‌های بعدی: " + followUps.length + " پیام (متن اعتباردهی/داستان/عوامل)");
+  if (meta.demoCard) lines.push("🎴 ساختار: کاور/ویدیو ← کارت دمو (صوت) ← دکمهٔ «" + String(getSetting_("POST_DEMO_DOWNLOAD_TEXT") || "⬇️ دریافت ریمیکس") + "» که کاربر را به بات می‌برد");
+  else if (followUps.length) lines.push("🧵 پیام‌های بعدی: " + followUps.length + " پیام (متن اعتباردهی/داستان/عوامل)");
   const rows = [
     [{ text: "👁 پیش‌نمایش کامل", callback_data: "tplg:preview:" + key }],
     [{ text: "🏠 قالب کانال اصلی", callback_data: "tplg:setmain:" + key }]
@@ -13738,6 +13855,11 @@ function previewTemplateInChat_(chatId, uid, tplKey) {
   followUps.forEach(function(msg, i) {
     sendMessage_(chatId, "🧵 <b>پیام " + (i + 2) + " همین پست</b>\n\n" + msg, null, { parse_mode: "HTML" });
   });
+  if (meta.demoCard) {
+    sendMessage_(chatId, "🎴 <b>پیش‌نمایش کارت دمو</b>\n\n" +
+      htmlEscape_("۱) کاور یا ویدیو با تیتر ریمیکس\n۲) کارت دمو (صوت) با امضای «" + String(getSetting_("POST_DEMO_SIGNATURE") || "♪ Demo Remix ♪") + "»، کد ریمیکس و آیدی کانال\n۳) دکمهٔ «" + String(getSetting_("POST_DEMO_DOWNLOAD_TEXT") || "⬇️ دریافت ریمیکس") + "» — کاربر با زدنش مستقیم می‌رود داخل بات و فایل کامل همان‌جا برایش ارسال می‌شود."),
+      { inline_keyboard: [[{ text: "✅ همین را برای کانال اصلی بگذار", callback_data: "tplg:setmain:demo_card" }]] });
+  }
   if (followUps.length) sendMessage_(chatId, "ℹ️ این قالب پست را در " + (followUps.length + 1) + " پیام منتشر می‌کند (پیام اول: کاور/کپشن).");
 }
 function setMainChannelTemplate_(tplKey) {
@@ -14055,6 +14177,10 @@ function settingLabelFa_(key) {
     POST_SUPPORT_CHANNEL_TEXT: "خط «حمایت از کانال» در قالب‌های جهانی",
     POST_SUPPORT_ARTIST_LABEL: "خط «حمایت از هنرمند»", POST_PHOTO_CREDIT_LABEL: "اعتبار عکاس/طراح کاور",
     POST_FREE_USE_TEXT: "متن استفادهٔ آزاد (سبک NCS)", POST_CURATOR_TAGLINE: "شعار برند (سبک Selected)",
+    POST_DEMO_SIGNATURE: "امضای کارت دمو", POST_DEMO_TG_LINE: "خط آیدی تلگرام در کارت دمو",
+    POST_DEMO_SHOW_HANDLE: "نمایش آیدی کانال زیر دمو", POST_DEMO_DOWNLOAD_TEXT: "متن دکمهٔ دانلود دمو",
+    POST_DEMO_LOCKED_TEXT: "متن دکمه وقتی دانلود بسته است", POST_DEMO_BUTTON_WITH_TITLE: "نمایش نام ترک روی دکمه",
+    POST_DEMO_LOCKED_BUTTON: "نمایش دکمهٔ بات وقتی دانلود بسته است",
     HASHTAG_MODES: "هشتگ‌های نوع ارسال", HASHTAG_ARTISTS_SECTION: "بخش هشتگ آرتیست‌های ریمیکس",
     POST_REMIXED_ARTISTS_LABEL: "برچسب آرتیست اصلی در کپشن", POST_ARTIST_HASHTAGS_LABEL: "عنوان بخش هشتگ آرتیست‌ها",
     IG_PROMO_ENABLED: "پروموت اینستاگرام", IG_PROMO_IN_CAPTION: "خط دعوت اینستاگرام در کپشن",
@@ -14101,7 +14227,7 @@ const DASH_SETTING_GROUPS_ = {
   fj: { icon: "🌐", label: "عضویت اجباری", permission: "settings", desc: "وضعیت و کانال‌های عضویت اجباری",
     keys: ["FJ_ENABLED"] },
   txt: { icon: "📝", label: "متن‌ها و قالب پست", permission: "settings", desc: "متن پیام‌ها، برچسب‌های پست و هشتگ‌ها",
-    keys: ["WELCOME_TEXT", "MAINTENANCE_TEXT", "REG_DONE_TEXT", "FJ_TEXT", "VIP_REQUIRED_MESSAGE", "MUSIC_PENDING_TEXT", "MUSIC_AUTO_TEXT", "INACTIVE_TEXT", "SUPPORT_CLOSED_TEXT", "POST_ARTIST_LABEL", "POST_OUT_NOW_TEXT", "POST_VIP_BADGE", "POST_STORY_LABEL", "POST_FREESTYLE_TEXT", "POST_TELEGRAM_LINK", "POST_SUPPORT_CHANNEL_TEXT", "POST_SUPPORT_ARTIST_LABEL", "POST_PHOTO_CREDIT_LABEL", "POST_FREE_USE_TEXT", "POST_CURATOR_TAGLINE", "HASHTAG_BRAND", "HASHTAG_MODES", "HASHTAG_ARTISTS_SECTION", "POST_REMIXED_ARTISTS_LABEL", "POST_ARTIST_HASHTAGS_LABEL", "IG_PROMO_TEXT", "IG_PROMO_BUTTON", "IG_PROMO_HASHTAG", "IG_PROMO_IN_CAPTION", "MUSIC_GENRES", "MAX_GENRE_TAGS", "ARTIST_LINK_PLATFORMS", "ARTIST_LINK_MAX_VERSIONS", "WELCOME_TEXT_EN", "MAINTENANCE_TEXT_EN", "REG_DONE_TEXT_EN", "MUSIC_PENDING_TEXT_EN", "MUSIC_AUTO_TEXT_EN", "INACTIVE_TEXT_EN", "SUPPORT_CLOSED_TEXT_EN"] },
+    keys: ["WELCOME_TEXT", "MAINTENANCE_TEXT", "REG_DONE_TEXT", "FJ_TEXT", "VIP_REQUIRED_MESSAGE", "MUSIC_PENDING_TEXT", "MUSIC_AUTO_TEXT", "INACTIVE_TEXT", "SUPPORT_CLOSED_TEXT", "POST_ARTIST_LABEL", "POST_OUT_NOW_TEXT", "POST_VIP_BADGE", "POST_STORY_LABEL", "POST_FREESTYLE_TEXT", "POST_TELEGRAM_LINK", "POST_SUPPORT_CHANNEL_TEXT", "POST_SUPPORT_ARTIST_LABEL", "POST_PHOTO_CREDIT_LABEL", "POST_FREE_USE_TEXT", "POST_CURATOR_TAGLINE", "POST_DEMO_SIGNATURE", "POST_DEMO_TG_LINE", "POST_DEMO_SHOW_HANDLE", "POST_DEMO_DOWNLOAD_TEXT", "POST_DEMO_LOCKED_TEXT", "POST_DEMO_BUTTON_WITH_TITLE", "POST_DEMO_LOCKED_BUTTON", "HASHTAG_BRAND", "HASHTAG_MODES", "HASHTAG_ARTISTS_SECTION", "POST_REMIXED_ARTISTS_LABEL", "POST_ARTIST_HASHTAGS_LABEL", "IG_PROMO_TEXT", "IG_PROMO_BUTTON", "IG_PROMO_HASHTAG", "IG_PROMO_IN_CAPTION", "MUSIC_GENRES", "MAX_GENRE_TAGS", "ARTIST_LINK_PLATFORMS", "ARTIST_LINK_MAX_VERSIONS", "WELCOME_TEXT_EN", "MAINTENANCE_TEXT_EN", "REG_DONE_TEXT_EN", "MUSIC_PENDING_TEXT_EN", "MUSIC_AUTO_TEXT_EN", "INACTIVE_TEXT_EN", "SUPPORT_CLOSED_TEXT_EN"] },
   sys: { icon: "🧹", label: "نگهداری و امنیت", permission: "settings", desc: "بکاپ، پاک‌سازی و عمر نشست",
     keys: ["BACKUP_ENABLED", "BACKUP_FOLDER_NAME", "AUTO_DELETE_DRAFTS_DAYS", "CLEANUP_INTERVAL_HOURS", "SESSION_TTL_HOURS", "LOGIN_TTL_DAYS", "ADMIN_IDS"] },
   tech: { icon: "🛠", label: "پیشرفته و فنی", permission: "settings", desc: "سهمیه‌ها، تحلیل صدا و کلیدهای امنیتی",
