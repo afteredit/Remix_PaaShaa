@@ -9,7 +9,7 @@
  * نسخه: 1.1.0 — انتشار سریع ریمیکس + سه پنل (مالک/ریمیکس پاشا/کاربر)، بدون رمز
  */
 const APP = {
-  VERSION: "1.1.0",
+  VERSION: "1.2.0",
   TZ: "Asia/Tehran",
   SHEETS: {
     SETTINGS: "Settings", USERS: "Users", SESSIONS: "Sessions", STARTS: "Starts",
@@ -186,6 +186,17 @@ const DEFAULT_SETTINGS = {
   POST_ARTIST_LABEL: "Artist", POST_ARTIST_EMOJI: "🔥", POST_TITLE_EMOJI: "🖤",
   POST_OUT_NOW_TEXT: "OUT NOW 🕊", POST_COMING_SOON_TEXT: "COMING SOON ⏳",
   HASHTAG_BRAND: "RapEvils", HASHTAG_FIXED: "NewMusic,Rap,HipHop",
+  // ── هشتگ آرتیست‌های ریمیکس‌شده (۰.۱۸) ──
+  HASHTAG_ARTISTS_SECTION: "true", // خط جداگانهٔ هشتگ آرتیست‌ها زیر هشتگ‌های اصلی
+  POST_REMIXED_ARTISTS_LABEL: "آرتیست اصلی (ریمیکس از اثرِ)",
+  POST_ARTIST_HASHTAGS_LABEL: "🏷 آرتیست‌ها",
+  // ── پروموت اینستاگرام (۰.۱۸): ویدیوی اینستاگرام + لینک پست، همراه هر ریمیکس در کانال ──
+  IG_PROMO_ENABLED: "true",
+  IG_PROMO_IN_CAPTION: "true",     // خط دعوت به دیدن ویدیو در کپشن پست کانال
+  IG_PROMO_VIDEO_UPLOAD: "false",  // true = فایل ویدیو داخل ربات ذخیره/منتشر شود (حجم بیشتر)
+  IG_PROMO_TEXT: "📸 نسخهٔ ویدیویی ریمیکس را در اینستاگرام ببین و برای دوستات بفرست:",
+  IG_PROMO_BUTTON: "📸 تماشا در اینستاگرام",
+  IG_PROMO_HASHTAG: "Instagram",
   // هشتگ‌های «متغیر» هر پست: برچسب مود + ژانر انتخابی کاربر + نام هنرمند/فیچر.
   // قالب HASHTAG_MODES = «مود=هشتگ|هشتگ» با جداکنندهٔ کاما. هشتگ خالی = آن مود هشتگ نمی‌گیرد.
   HASHTAG_MODES: "simple=تک_آهنگ|Single,album=آلبوم|Album,coming_soon=به_زودی|ComingSoon,freestyle=فری_استایل|Freestyle",
@@ -707,6 +718,10 @@ const SETTINGS_CHOICE_OPTIONS_ = {
   FJ_ENABLED: { label: "عضویت اجباری", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   MUSIC_DOWNLOAD_DEFAULT_ENABLED: { label: "دانلود پیش‌فرض ترک‌های تازه", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   POST_SHOW_LINK_BUTTONS: { label: "دکمه‌های لینک زیر پست", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  IG_PROMO_ENABLED: { label: "پروموت اینستاگرام", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  IG_PROMO_IN_CAPTION: { label: "خط دعوت اینستاگرام در کپشن", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  IG_PROMO_VIDEO_UPLOAD: { label: "آپلود ویدیوی اینستاگرام در پست", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
+  HASHTAG_ARTISTS_SECTION: { label: "بخش هشتگ آرتیست‌های ریمیکس", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   POST_DOWNLOAD_BUTTON_ON_COVER: { label: "دکمهٔ دانلود روی کاور", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   DOWNLOAD_LINK_TOKEN: { label: "لینک دانلود امضاشده", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
   QUEUE_ENABLED: { label: "پردازش صف‌ها", options: [{ value: "true", label: "روشن" }, { value: "false", label: "خاموش" }] },
@@ -6406,6 +6421,10 @@ function buildPostCaption_(submission, options) {
     blocks.push("<blockquote>" + quoteLines.join("\n") + "</blockquote>");
   }
 
+  // آرتیست‌هایی که از کارشان ریمیکس زده شده (پیش‌فرض در کپشن نمایش داده می‌شوند)
+  const remixedBlock = remixedArtistsCaptionBlock_(sub, false);
+  if (remixedBlock.line) blocks.push(remixedBlock.line);
+
   const visibleMap = sub.platformVisible || {};
   const links = (sub.links || []).filter(function(l) { return l && l.url && visibleMap[l.platform] !== false; });
   if (links.length && !custom) {
@@ -6419,10 +6438,17 @@ function buildPostCaption_(submission, options) {
   const advLine = ownerAdvertiseLine_(sub);
   if (advLine) blocks.push(advLine);
 
+  // پروموت اینستاگرام: خط لینک ویدیو
+  const igLine = igCaptionBlock_(sub);
+  if (igLine) blocks.push(igLine);
+
   // هشتگ‌ها بلوک جدا، فوتر بلوک جدا → بین‌شان یک خط خالی
   // اگر در کپشن دستی خودش هشتگ نوشته باشند، هشتگ خودکار اضافه نمی‌شود (کنترل کامل با نویسنده).
   const hashtags = (custom && custom.indexOf("#") >= 0) ? "" : buildPostHashtags_(sub);
   if (hashtags) blocks.push(hashtags);
+  // خط جداگانهٔ هشتگ آرتیست‌های ریمیکس‌شده (قابل خاموش‌کردن)
+  const artistTags = artistHashtagsSection_(sub);
+  if (artistTags) blocks.push(artistTags);
   if (!opts.compact) {
     let footer = String(destChannel && destChannel.footer != null && destChannel.footer !== "" ? destChannel.footer : (getSetting_("CHANNEL_FOOTER") || "")).trim();
     const isPlainTme = /^\s*(\[t\.me\]\(http:\/\/t\.me\)|https?:\/\/t\.me\/?|t\.me)\s*$/i.test(footer);
@@ -6475,8 +6501,16 @@ function buildPostHashtags_(submission) {
     adminHashtagsFor_(sub).forEach(function(t) { variable.push(t); });
     const remixer = details.remixer ? cleanHashtag_(details.remixer) : "";
     if (remixer) variable.push(remixer);
+    if (details.instagram && details.instagram.postUrl) {
+      const igTag = cleanHashtag_(String(getSetting_("IG_PROMO_HASHTAG") || "Instagram").replace(/^#/, ""));
+      if (igTag) variable.push(igTag);
+    }
     splitArtists_(sub.artists).forEach(function(a) { const c = cleanHashtag_(a); if (c) variable.push(c); });
     splitArtists_(sub.featuring).forEach(function(a) { const c = cleanHashtag_(a); if (c) variable.push(c); });
+    // آرتیست‌هایی که از کارشان ریمیکس زده شده هم هشتگ می‌شوند (فارسی + انگلیسی)
+    remixedArtistsFrom_(sub).forEach(function(x) {
+      artistHashtagsFor_(x.fa).concat(artistHashtagsFor_(x.en)).forEach(function(c) { variable.push(c); });
+    });
   }
   const seen = []; const out = [];
   fixed.concat(variable).forEach(function(x) {
@@ -6486,6 +6520,107 @@ function buildPostHashtags_(submission) {
   });
   const max = maxPostHashtags_();
   return out.slice(0, max).join(" ");
+}
+// ───────────────────────── پروموت اینستاگرام ─────────────────────────
+// مدیر (یا ریمیکس پاشا) برای هر ریمیکس یک لینک پست/ریلز اینستاگرام می‌دهد و
+// دکمهٔ «📸 تماشا در اینستاگرام» زیر پست کانال می‌نشیند تا مخاطب کانال به پیج بیاید.
+// خط تنظیمات: `IG_NORM` (نرمال‌سازی پیوند) و `ig:` برای ریلیزهای بدون لینک.
+function instagramUrlFrom_(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  const m = raw.match(/(?:https?:\/\/)?(?:www\.)?instagram\.com\/([^\s?#]+)/i);
+  if (m) return "https://www.instagram.com/" + m[1].replace(/\/+$/, "") + "/";
+  const handle = raw.match(/^@?([A-Za-z0-9._]{2,30})$/);
+  if (handle) return "https://www.instagram.com/" + handle[1] + "/";
+  return "";
+}
+function igDetails_(sub) {
+  const details = (sub && sub.request && sub.request.details) || (sub && sub.details) || {};
+  return details.instagram || {};
+}
+function igPromoEnabled_() { return String(getSetting_("IG_PROMO_ENABLED") || "true") === "true"; }
+function igPostUrlFor_(sub) {
+  const ig = igDetails_(sub);
+  return igPromoEnabled_() ? String(ig.postUrl || "") : "";
+}
+function igCaptionBlock_(sub) {
+  if (!igPromoEnabled_() || String(getSetting_("IG_PROMO_IN_CAPTION") || "true") !== "true") return "";
+  const url = igPostUrlFor_(sub);
+  if (!url) return "";
+  const label = String(getSetting_("IG_PROMO_TEXT") || "نسخهٔ ویدیویی ریمیکس را در اینستاگرام ببین و برای دوستات بفرست:").replace(/^📸\s*/, "");
+  return "📸 " + htmlEscape_(label) + "\n" + linkHtml_(url, "Instagram");
+}
+function igPromoButtonRow_(sub) {
+  if (!igPromoEnabled_()) return null;
+  const url = igPostUrlFor_(sub);
+  if (!url) return null;
+  const label = String(getSetting_("IG_PROMO_BUTTON") || "📸 تماشا در اینستاگرام");
+  return [{ text: label, url: url }];
+}
+// حذف/جایگزینی یک ردیف دکمهٔ اینستاگرام در مارک‌آپ (بدون تکرار دکمه در ردیف‌های دیگر)
+function withInstagramButton_(markup, sub) {
+  const row = igPromoButtonRow_(sub);
+  const base = markup && Array.isArray(markup.inline_keyboard) ? markup.inline_keyboard.map(function(r) { return r.slice(); }) : [];
+  const filtered = base.filter(function(r) { return !r.some(function(b) { return /instagram\.com/i.test(String(b && b.url || "")); }); });
+  if (!row) return filtered.length ? { inline_keyboard: filtered } : null;
+  filtered.push(row);
+  return { inline_keyboard: filtered };
+}
+
+// ── آرتیست‌های ریمیکس‌شده (Original artists) ──
+// این‌ها اسم کسانی هستند که از کارشان ریمیکس زده شده؛ فارسی/انگلیسی ذخیره می‌شوند،
+// اسم انگلیسی (اگر داده شود) در کپشن می‌آید و هر دو در هشتگ استفاده می‌شوند.
+function remixedArtistsFrom_(submission) {
+  const sub = submission || {};
+  const details = (sub.request && sub.request.details) || sub.details || {};
+  const raw = details.remixedArtists || sub.remixedArtists || [];
+  const list = Array.isArray(raw) ? raw : String(raw || "").split(/[,،|\n]+/);
+  return list.map(function(x) {
+    if (x && typeof x === "object") return { fa: String(x.fa || x.name || "").trim(), en: String(x.en || "").trim() };
+    const item = String(x || "").trim();
+    return { fa: item, en: "" };
+  }).filter(function(x) { return x.fa || x.en; });
+}
+function remixedArtistLabel_(item) {
+  const x = item || {};
+  const en = String(x.en || "").trim();
+  const fa = String(x.fa || "").trim();
+  if (en && fa && en !== fa) return fa + " (" + en + ")";
+  return fa || en;
+}
+// هشتگ‌های یک برچسب هنرمند: هم اسم فارسی و هم انگلیسی تگ می‌شوند (فاصله/نیم‌فاصله حذف می‌شود).
+function artistHashtagsFor_(name, extra) {
+  const out = [];
+  const push = function(v) { const c = cleanHashtag_(String(v || "").replace(/^#/, "")); if (c) out.push(c); };
+  String(name || "").split(/\s*(?:&|,|،|\bfeat\.?|\sfeat\s|×)\s*/i).forEach(function(part) {
+    const name2 = String(part || "").replace(/\([^)]*\)/g, "").trim();
+    if (name2) push(name2);
+  });
+  if (extra) push(extra);
+  return out;
+}
+// بخش «آرتیست‌های ریمیکس‌شده» برای کپشن: خط خوانا + هشتگ‌های همان اسم‌ها
+function remixedArtistsCaptionBlock_(sub, withHashtags) {
+  const list = remixedArtistsFrom_(sub);
+  if (!list.length) return { line: "", tags: "" };
+  const label = String(getSetting_("POST_REMIXED_ARTISTS_LABEL") || "آرتیست اصلی (ریمیکس از اثرِ)");
+  const line = "🎙 " + htmlEscape_(label) + ": " + list.map(function(x) { return htmlEscape_(remixedArtistLabel_(x)); }).join(" · ");
+  if (!withHashtags) return { line: line, tags: "" };
+  const tags = [];
+  list.forEach(function(x) {
+    artistHashtagsFor_(x.fa).concat(artistHashtagsFor_(x.en)).forEach(function(t) { tags.push(t); });
+  });
+  const uniq = [];
+  tags.forEach(function(t) { if (uniq.map(function(u) { return u.toLowerCase(); }).indexOf(t.toLowerCase()) < 0) uniq.push(t); });
+  return { line: line, tags: uniq.map(function(t) { return "#" + t; }).join(" ") };
+}
+// خط جداگانهٔ هشتگ آرتیست‌ها (قابل خاموش‌کردن با HASHTAG_ARTISTS_SECTION=false)
+function artistHashtagsSection_(sub) {
+  if (String(getSetting_("HASHTAG_ARTISTS_SECTION") || "true") !== "true") return "";
+  const block = remixedArtistsCaptionBlock_(sub, true);
+  if (!block.tags) return "";
+  const prefix = String(getSetting_("POST_ARTIST_HASHTAGS_LABEL") || "🏷 آرتیست‌ها").trim();
+  return prefix ? prefix + ":\n" + block.tags : block.tags;
 }
 // هشتگ‌های دستیِ مدیر (در details ثبت می‌شود): بعد از ژانر و قبل از نام هنرمند
 function adminHashtagsFor_(submission) {
@@ -7103,7 +7238,8 @@ function publishReleaseToChannel_(sub, ch, stage, ctx) {
   cs.template = tplKey;
   const caption = buildTemplateCaption_(sub, ch, { template: tplKey });
   // قالب کلاسیک دقیقاً رفتار قبلی را نگه می‌دارد (دکمهٔ دانلود روی کاور فقط با تنظیم مدیر).
-  const coverMarkup = tplKey === "classic" ? postActionsMarkup_(sub) : templateDownloadMarkup_(sub, ch, tplKey, "");
+  // دکمهٔ «📸 تماشا در اینستاگرام» در هر قالب به کاور اضافه می‌شود (اگر لینک ثبت شده باشد).
+  const coverMarkup = withInstagramButton_(tplKey === "classic" ? postActionsMarkup_(sub) : templateDownloadMarkup_(sub, ch, tplKey, ""), sub);
 
   // فری‌استایل ویدیویی: اجرای کاربر خودِ پست کانال است (کاور و برش صوتی ارسال نمی‌شود).
   if (String(sub.mode) === "freestyle" && !cs.freestylePosted) {
@@ -7128,6 +7264,28 @@ function publishReleaseToChannel_(sub, ch, stage, ctx) {
     cs.visual = true;
     savePublishStage_(sub, stage);
     syncLegacyStageFromChannels_(sub, stage);
+  }
+
+  // پروموت اینستاگرام: اگر مدیر خودِ ویدیوی اینستاگرام را فرستاده باشد، ویدیو
+  // به‌صورت ریپلای زیر کاور پست می‌شود تا مخاطب کانال مستقیم در اینستاگرام ببیند.
+  const igPromo = igDetails_(sub);
+  if (igPromoEnabled_() && String(getSetting_("IG_PROMO_VIDEO_UPLOAD") || "false") === "true" &&
+      igPromo.videoFileId && !cs.igVideo && ["coming_soon", "coming_next"].indexOf(String(sub.mode)) < 0) {
+    const igCaption = igCaptionBlock_(sub) || ("📸 " + linkHtml_(igPostUrlFor_(sub) || "https://www.instagram.com/", "Instagram"));
+    const igMarkup = withInstagramButton_(null, sub);
+    const payload = { chat_id: ch.chatId, video: igPromo.videoFileId, caption: igCaption, parse_mode: "HTML" };
+    if (igMarkup) payload.reply_markup = igMarkup;
+    const coverId = Number((cs.visualMessageIds || [])[0] || 0);
+    if (coverId) payload.reply_to_message_id = coverId;
+    const rv = sendChannelMedia_("sendVideo", payload);
+    if (rv && rv.ok && rv.result) {
+      cs.igVideoMessageId = Number(rv.result.message_id);
+      cs.igVideo = true;
+      savePublishStage_(sub, stage);
+    } else {
+      // ویدیو آپلود نشد → فقط لینک در کپشن می‌ماند (نباید انتشار کل پست را بشکند)
+      logError_("publishReleaseToChannel_:igVideo", new Error(String(rv && rv.description || "sendVideo failed")), { submissionId: sub.id, channelId: ch.id });
+    }
   }
 
   if (["coming_soon", "coming_next"].indexOf(String(sub.mode)) >= 0) {
@@ -7178,7 +7336,7 @@ function sendTemplateAudioForChannel_(sub, ch, cs, tplKey, tpl, stage, ctx) {
     const trackTitle = String(isRemixDemo ? (sub.title || "Remix") + " · Demo" : (libTrack && libTrack.title || (audios.length > 1 ? String(sub.title || "Track") + " — " + (index + 1) : String(sub.title || "Track"))));
     const performer = joinArtistsAmp_(sub.artists) + (String(sub.featuring || "").trim() ? " feat. " + joinArtistsAmp_(sub.featuring) : "");
     const caption = buildTemplateAudioCaption_(sub, ch, tplKey, trackTitle, index);
-    const markup = templateDownloadMarkup_(sub, ch, tplKey, trackId);
+    const markup = withInstagramButton_(templateDownloadMarkup_(sub, ch, tplKey, trackId), sub);
     const payload = { chat_id: ch.chatId, title: truncate_(trackTitle, 60), performer: truncate_(performer, 60), caption: caption, parse_mode: "HTML" };
     if (markup) payload.reply_markup = markup;
     const coverMessageId = Number((cs.visualMessageIds || [])[0] || 0);
@@ -7276,7 +7434,7 @@ function editPublishedChannels_(sub) {
     if (!ch || !cs.chatId) return;
     const tplKey = normalizeTemplateKey_(cs.template || ch.template);
     const caption = buildTemplateCaption_(sub, ch, { template: tplKey });
-    const markup = templateDownloadMarkup_(sub, ch, tplKey, "");
+    const markup = withInstagramButton_(templateDownloadMarkup_(sub, ch, tplKey, ""), sub);
     const vids = cs.visualMessageIds || [];
     if (vids.length) {
       const kind = String(cs.visualKind || "");
@@ -7293,7 +7451,7 @@ function editPublishedChannels_(sub) {
       const t = tracks[idx];
       if (!t) return;
       const cap = buildTemplateAudioCaption_(sub, ch, tplKey, t.title, idx);
-      const btn = templateDownloadMarkup_(sub, ch, tplKey, t.trackId);
+      const btn = withInstagramButton_(templateDownloadMarkup_(sub, ch, tplKey, t.trackId), sub);
       const rr = telegramRequest_("editMessageCaption", { chat_id: cs.chatId, message_id: Number(mid), caption: cap, parse_mode: "HTML", reply_markup: btn || undefined });
       if (rr && rr.ok) ok = true;
     });
@@ -7305,7 +7463,7 @@ function editPublishedChannels_(sub) {
 function tryEditPublishedPost_(sub, channel){
   try {
     const caption = buildPostCaption_(sub);
-    const markup = postActionsMarkup_(sub);
+    const markup = withInstagramButton_(postActionsMarkup_(sub), sub);
     const stage = parsePublishStage_(sub);
     const vids = stage.visualMessageIds && stage.visualMessageIds.length ? stage.visualMessageIds : positiveIdList_(String(sub.visualMessageIds||""));
     const aids = stage.audioMessageIds && stage.audioMessageIds.length ? stage.audioMessageIds : positiveIdList_(String(sub.audioMessageIds||""));
@@ -8987,6 +9145,10 @@ function showSubmissionDetail_(chatId, uid, submissionId, editMsgId) {
   if (genreTags.length) lines.push("🏷 ژانر: " + genreTags.map(function(t) { return "#" + t; }).join(" "));
   const postTags = buildPostHashtags_(sub);
   if (postTags) lines.push("#️⃣ هشتگ‌های پست: " + postTags);
+  const remixedList = remixedArtistsFrom_(sub);
+  if (remixedList.length) lines.push("🎙 آرتیست‌های اصلی: " + remixedList.map(remixedArtistLabel_).join(" · "));
+  const igInfo = igDetails_(sub);
+  if (igInfo.postUrl || igInfo.videoFileId) lines.push("📸 اینستاگرام: " + (igInfo.postUrl || "—") + (igInfo.videoFileId ? " · 🎬 ویدیو ضمیمه است" : ""));
   lines.push("📡 کانال‌های انتشار:\n" + submissionChannelsSummary_(sub));
   try {
     const snap = JSON.parse(sub.linkSnapshot || "[]");
@@ -9010,6 +9172,12 @@ function showSubmissionDetail_(chatId, uid, submissionId, editMsgId) {
   if (sub.status === "published") {
     const postUrl = submissionPrimaryPostLink_(sub);
     if (postUrl) rows.push([{ text: "🔗 پست کانال", url: postUrl }]);
+  }
+  // آرتیست‌های ریمیکس‌شده و لینک اینستاگرام: از همین کارت هم قابل ویرایش‌اند
+  if (["pending", "approved", "failed", "rejected", "draft"].indexOf(sub.status) >= 0) {
+    rows.push([{ text: "🎙 آرتیست‌های اصلی", callback_data: "a:subedit:" + sub.id + ":origin" }, { text: "📸 لینک اینستاگرام", callback_data: "a:subedit:" + sub.id + ":instagram" }]);
+  } else if (igInfo.postUrl) {
+    rows.push([{ text: "📸 اینستاگرام", url: igInfo.postUrl }]);
   }
   // بررسی مدیر: فایل‌های کاربر، پیش‌نمایش کامل پست کانال، و ویرایش دستی
   rows.push([{ text: "👁 پیش‌نمایش پست کانال", callback_data: "a:subpreview:" + sub.id }, { text: "📂 فایل‌های کاربر", callback_data: "a:subfiles:" + sub.id }]);
@@ -10534,7 +10702,7 @@ function downloadLandingPage_(params) {
 //              ۳) ویرایش دستی (متن‌ها + رسانه‌ها) با اعمال زنده روی پست منتشرشده
 // ═══════════════════════════════════════════════════════════════════════════
 const ADMIN_MEDIA_PER_PAGE_ = 6;
-const ADMIN_EDIT_FIELDS_ = ["title", "artists", "featuring", "credits", "genre", "links", "caption", "hashtags", "cover", "audio", "freestyle"];
+const ADMIN_EDIT_FIELDS_ = ["title", "artists", "featuring", "credits", "genre", "links", "caption", "hashtags", "cover", "audio", "freestyle", "origin", "instagram"];
 
 function adminCutSecondLabel_(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -10742,6 +10910,8 @@ function adminEditSummary_(sub) {
     "🧩 عوامل: " + (credits.length ? credits.length + " مورد" : "—") + " · 🏷 ژانر: " + (genres.length ? genres.map(function(t) { return "#" + t; }).join(" ") : "—"),
     "#️⃣ هشتگ دستی: " + (adminTags.length ? adminTags.map(function(t) { return "#" + t; }).join(" ") : "—") + " · 🔗 لینک: " + ((sub.links || []).length || "—"),
     "📝 متن پست: " + (String(sub.caption || "").trim() ? "دستی («" + truncate_(String(sub.caption).trim(), 40) + "»)" : "قالب خودکار"),
+    "🎙 آرتیست‌های اصلی: " + ((remixedArtistsFrom_(sub) || []).map(remixedArtistLabel_).join(" · ") || "—"),
+    "📸 اینستاگرام: " + ((details.instagram && (details.instagram.postUrl || details.instagram.videoFileId)) ? (details.instagram.postUrl || "ویدیو ضمیمه") + (details.instagram.videoFileId ? " · 🎬" : "") : "—"),
     "🖼 رسانه: " + ctx.visuals.length + " کاور · 🎵 " + ctx.audios.length + " صدا" + (ctx.freestyle.length ? " · 🎤 ۱ اجرا" : "")
   ].join("\n");
 }
@@ -10756,6 +10926,7 @@ function showAdminEditMenu_(chatId, uid, submissionId) {
     [{ text: "🏷 ژانر", callback_data: "a:subedit:" + id + ":genre" }, { text: "🔗 لینک‌ها", callback_data: "a:subedit:" + id + ":links" }],
     [{ text: "📝 متن پست", callback_data: "a:subedit:" + id + ":caption" }, { text: "#️⃣ هشتگ دستی", callback_data: "a:subedit:" + id + ":hashtags" }],
     [{ text: "🖼 کاور/رسانه", callback_data: "a:subedit:" + id + ":cover" }, (isFs ? { text: "🎤 اجرای فری‌استایل", callback_data: "a:subedit:" + id + ":freestyle" } : { text: "🎵 فایل صوتی", callback_data: "a:subedit:" + id + ":audio" })],
+    [{ text: "🎙 آرتیست‌های اصلی", callback_data: "a:subedit:" + id + ":origin" }, { text: "📸 لینک اینستاگرام", callback_data: "a:subedit:" + id + ":instagram" }],
     [{ text: "🗓 زمان انتشار", callback_data: "a:subtime:" + id }],
     [{ text: "👁 پیش‌نمایش پست", callback_data: "a:subpreview:" + id }, { text: "📂 فایل‌های کاربر", callback_data: "a:subfiles:" + id }],
     [{ text: "⬅️ جزئیات اثر", callback_data: "a:sub:" + id }]
@@ -10778,6 +10949,8 @@ function adminEditPrompt_(sub, field) {
   if (field === "cover") return "🖼 کاور/رسانهٔ جدید را بفرست" + (mode === "coming_soon" ? " (عکس، ویدیو، ویدیو مسیج یا ویس)" : " (عکس یا ویدیو)") + " — جای قبلی می‌نشیند.";
   if (field === "audio") return "🎵 فایل صوتی جدید را بفرست (MP3) — جای همان ترک می‌نشیند.";
   if (field === "freestyle") return "🎤 اجرای جدید را بفرست: 🎥 ویدیو مسیج گرد، 🎬 ویدیو یا 🎵 MP3.";
+  if (field === "origin") return "🎙 اسم آرتیست‌هایی که ازشان ریمیکس زده شده را بفرست (با کاما جدا کن؛ انگلیسی را در پرانتز).\nمثال: ایمجین دراگونز (Imagine Dragons)، سینا (Sina)\nفعلی: " + ((remixedArtistsFrom_(sub) || []).map(remixedArtistLabel_).join(" · ") || "—") + "\n(«-» = پاک کردن)";
+  if (field === "instagram") return "📸 لینک پست/ریلز اینستاگرام این ریمیکس را بفرست (یا خود ویدیو را، اگر تنظیم آپلود ویدیو روشن باشد).\nفعلی: " + (((sub.request && sub.request.details && sub.request.details.instagram) || {}).postUrl || "—") + "\n(«-» = پاک کردن)";
   return "مقدار جدید را بفرست.";
 }
 function startAdminEdit_(chatId, uid, sub, field, arg) {
@@ -10851,6 +11024,22 @@ function applyAdminTextEdit_(uid, sub, field, text) {
     if (!links.length) return { ok: false, error: "لینک معتبری پیدا نشد (URL کامل بفرست)." };
     withLock_(function() { getSheet_(APP.SHEETS.SUBMISSIONS).getRange(sub.rowNumber, 8).setValue(JSON.stringify({ items: links, visible: sub.platformVisible || {} })); touchSubmission_(id); bustSubmissionCaches_(); });
     return { ok: true, label: "لینک‌ها → " + links.length + " مورد" };
+  }
+  if (field === "origin") {
+    if (raw === "-" || raw === "—") { withLock_(function() { setSubmissionDetails_(id, { remixedArtists: [] }); }); return { ok: true, label: "آرتیست‌های اصلی → (پاک شد)" }; }
+    const parsedOrigin = {};
+    rxFastApplyParsed_({}, parsedOrigin, { origin: raw });
+    const list = (parsedOrigin.remixedArtists || []);
+    if (!list.length) return { ok: false, error: "اسم معتبری پیدا نشد." };
+    withLock_(function() { setSubmissionDetails_(id, { remixedArtists: list }); touchSubmission_(id); });
+    return { ok: true, label: "آرتیست‌های اصلی → " + list.map(remixedArtistLabel_).join(" · ") };
+  }
+  if (field === "instagram") {
+    if (raw === "-" || raw === "—") { withLock_(function() { setSubmissionDetails_(id, { instagram: {} }); touchSubmission_(id); }); return { ok: true, label: "اینستاگرام → (پاک شد)" }; }
+    const url = instagramUrlFrom_(raw);
+    if (!url) return { ok: false, error: "لینک اینستاگرام معتبر نیست. نمونه: https://www.instagram.com/reel/xxxx/" };
+    withLock_(function() { setSubmissionDetails_(id, { instagram: { postUrl: url } }); touchSubmission_(id); });
+    return { ok: true, label: "اینستاگرام → " + url };
   }
   if (field === "caption") {
     let cap = raw;
@@ -12361,6 +12550,8 @@ function buildTemplateCaption_(submission, channel, options) {
     const details = (sub.request && sub.request.details) || {};
     blocks.push("🎵 <b>NEW REMIX RELEASE</b> · «" + htmlEscape_(titleRaw) + "» 🖤");
     if (artistLine) blocks.push("🎤 " + htmlEscape_(artistLine));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
     if (details.remixer) blocks.push("🎧 Remix by: " + htmlEscape_(details.remixer));
     const genres = genresForSubmission_(sub);
     if (genres.length) blocks.push("🎵 Genre: " + genres.map(function(g) { return htmlEscape_(g.replace(/_/g, " ")); }).join(" · "));
@@ -12408,9 +12599,13 @@ function buildTemplateCaption_(submission, channel, options) {
   if (links && tplKey !== "audio_only") blocks.push(links);
   const advLine = ownerAdvertiseLine_(sub);
   if (advLine) blocks.push(advLine);
+  const igLine = igCaptionBlock_(sub);
+  if (igLine) blocks.push(igLine);
   if (opts.includeHashtags !== false && tplKey !== "audio_only") {
     const tags = buildPostHashtags_(sub);
     if (tags) blocks.push(tags);
+    const artistTags = artistHashtagsSection_(sub);
+    if (artistTags) blocks.push(artistTags);
   }
   templateFooterBlocks_(sub, ch, opts).forEach(function(x) { blocks.push(x); });
 
@@ -13226,7 +13421,11 @@ function settingLabelFa_(key) {
     POST_VIP_BADGE: "نشان VIP در پست", POST_STORY_LABEL: "برچسب قالب استوری",
     POST_ARTIST_LABEL: "برچسب هنرمند در پست", POST_OUT_NOW_TEXT: "متن «همین حالا بیرون»",
     POST_FREESTYLE_TEXT: "برچسب پست فری‌استایل", HASHTAG_BRAND: "هشتگ برند",
-    HASHTAG_MODES: "هشتگ‌های نوع ارسال", MUSIC_GENRES: "ژانرهای موزیک", MAX_GENRE_TAGS: "حداکثر ژانر هر پست",
+    HASHTAG_MODES: "هشتگ‌های نوع ارسال", HASHTAG_ARTISTS_SECTION: "بخش هشتگ آرتیست‌های ریمیکس",
+    POST_REMIXED_ARTISTS_LABEL: "برچسب آرتیست اصلی در کپشن", POST_ARTIST_HASHTAGS_LABEL: "عنوان بخش هشتگ آرتیست‌ها",
+    IG_PROMO_ENABLED: "پروموت اینستاگرام", IG_PROMO_IN_CAPTION: "خط دعوت اینستاگرام در کپشن",
+    IG_PROMO_VIDEO_UPLOAD: "آپلود ویدیوی اینستاگرام در پست", IG_PROMO_TEXT: "متن دعوت اینستاگرام",
+    IG_PROMO_BUTTON: "متن دکمهٔ اینستاگرام", IG_PROMO_HASHTAG: "هشتگ اینستاگرام", MUSIC_GENRES: "ژانرهای موزیک", MAX_GENRE_TAGS: "حداکثر ژانر هر پست",
     MUSIC_PENDING_TEXT: "متن «در انتظار تأیید» هنرمند", MUSIC_AUTO_TEXT: "متن «در صف انتشار» هنرمند",
     INACTIVE_TEXT: "متن پیام کاربران غیرفعال", SUPPORT_CLOSED_TEXT: "متن پایان گفت‌وگو",
     POST_TELEGRAM_LINK: "لینک تلگرام در پست", RATE_SUBMITS_PER_HOUR: "سقف ارسال هر ساعت",
@@ -13262,13 +13461,13 @@ const DASH_SETTING_GROUPS_ = {
   vip: { icon: "💎", label: "اشتراک و پرداخت", permission: "settings", desc: "VIP، کارت پرداخت و تأیید خودکار",
     keys: ["VIP_ENABLED", "VIP_TEMPLATE_AUTO", "PAYMENT_AUTO_APPROVE", "VIP_SLOTS_DEFAULT", "VIP_DAYS_DEFAULT", "PAYMENT_CARD_NUMBER", "PAYMENT_CARD_HOLDER", "PAYMENT_INSTRUCTIONS"] },
   ch: { icon: "📡", label: "کانال‌ها و قالب‌ها", permission: "channel", desc: "کانال اصلی، آزمایشی، قالب و دسترسی",
-    keys: ["CHANNEL_ID", "BOT_USERNAME", "STAGING_CHANNEL_ID", "MAIN_CHANNEL_TEMPLATE", "MAIN_CHANNEL_ACCESS", "CONNECTED_CHANNELS_MODE", "CONNECTED_CHANNELS_MAX", "CC_BANNER_ON_CONNECT", "CC_PROMO_MESSAGE", "CC_ADVERTISE"] },
+    keys: ["CHANNEL_ID", "BOT_USERNAME", "STAGING_CHANNEL_ID", "MAIN_CHANNEL_TEMPLATE", "MAIN_CHANNEL_ACCESS", "CONNECTED_CHANNELS_MODE", "CONNECTED_CHANNELS_MAX", "CC_BANNER_ON_CONNECT", "CC_PROMO_MESSAGE", "CC_ADVERTISE", "IG_PROMO_ENABLED", "IG_PROMO_VIDEO_UPLOAD"] },
   notif: { icon: "🔔", label: "اعلان‌ها", permission: "settings", desc: "اعلان ارسال جدید، پرداخت و خطای انتشار",
     keys: ["ADMIN_NOTIFY_NEW_SUBMISSION", "ADMIN_NOTIFY_NEW_PAYMENT", "ADMIN_NOTIFY_PUBLISH_ERROR", "ADMIN_ERROR_NOTIFY", "INACTIVE_AFTER_DAYS", "INACTIVE_REPEAT_DAYS"] },
   fj: { icon: "🌐", label: "عضویت اجباری", permission: "settings", desc: "وضعیت و کانال‌های عضویت اجباری",
     keys: ["FJ_ENABLED"] },
   txt: { icon: "📝", label: "متن‌ها و قالب پست", permission: "settings", desc: "متن پیام‌ها، برچسب‌های پست و هشتگ‌ها",
-    keys: ["WELCOME_TEXT", "MAINTENANCE_TEXT", "REG_DONE_TEXT", "FJ_TEXT", "VIP_REQUIRED_MESSAGE", "MUSIC_PENDING_TEXT", "MUSIC_AUTO_TEXT", "INACTIVE_TEXT", "SUPPORT_CLOSED_TEXT", "POST_ARTIST_LABEL", "POST_OUT_NOW_TEXT", "POST_VIP_BADGE", "POST_STORY_LABEL", "POST_FREESTYLE_TEXT", "POST_TELEGRAM_LINK", "HASHTAG_BRAND", "HASHTAG_MODES", "MUSIC_GENRES", "MAX_GENRE_TAGS", "ARTIST_LINK_PLATFORMS", "ARTIST_LINK_MAX_VERSIONS", "WELCOME_TEXT_EN", "MAINTENANCE_TEXT_EN", "REG_DONE_TEXT_EN", "MUSIC_PENDING_TEXT_EN", "MUSIC_AUTO_TEXT_EN", "INACTIVE_TEXT_EN", "SUPPORT_CLOSED_TEXT_EN"] },
+    keys: ["WELCOME_TEXT", "MAINTENANCE_TEXT", "REG_DONE_TEXT", "FJ_TEXT", "VIP_REQUIRED_MESSAGE", "MUSIC_PENDING_TEXT", "MUSIC_AUTO_TEXT", "INACTIVE_TEXT", "SUPPORT_CLOSED_TEXT", "POST_ARTIST_LABEL", "POST_OUT_NOW_TEXT", "POST_VIP_BADGE", "POST_STORY_LABEL", "POST_FREESTYLE_TEXT", "POST_TELEGRAM_LINK", "HASHTAG_BRAND", "HASHTAG_MODES", "HASHTAG_ARTISTS_SECTION", "POST_REMIXED_ARTISTS_LABEL", "POST_ARTIST_HASHTAGS_LABEL", "IG_PROMO_TEXT", "IG_PROMO_BUTTON", "IG_PROMO_HASHTAG", "IG_PROMO_IN_CAPTION", "MUSIC_GENRES", "MAX_GENRE_TAGS", "ARTIST_LINK_PLATFORMS", "ARTIST_LINK_MAX_VERSIONS", "WELCOME_TEXT_EN", "MAINTENANCE_TEXT_EN", "REG_DONE_TEXT_EN", "MUSIC_PENDING_TEXT_EN", "MUSIC_AUTO_TEXT_EN", "INACTIVE_TEXT_EN", "SUPPORT_CLOSED_TEXT_EN"] },
   sys: { icon: "🧹", label: "نگهداری و امنیت", permission: "settings", desc: "بکاپ، پاک‌سازی و عمر نشست",
     keys: ["BACKUP_ENABLED", "BACKUP_FOLDER_NAME", "AUTO_DELETE_DRAFTS_DAYS", "CLEANUP_INTERVAL_HOURS", "SESSION_TTL_HOURS", "LOGIN_TTL_DAYS", "ADMIN_IDS"] },
   tech: { icon: "🛠", label: "پیشرفته و فنی", permission: "settings", desc: "سهمیه‌ها، تحلیل صدا و کلیدهای امنیتی",
@@ -13347,8 +13546,8 @@ function showAdminMusicHub_(chatId, uid, msgId) {
     "⏳ Coming Soon: " + dashSubmissionsByFilter_("coming").length + " · 🎤 فری‌استایل: " + dashSubmissionsByFilter_("freestyle").length
   ].join("\n");
   const rows = [
-    [{ text: "⚡️ انتشار سریع (۴ مرحله)", callback_data: "rxfast:start" }],
-    [{ text: "➕ انتشار ریمیکس جدید (مرحله‌به‌مرحله)", callback_data: "d:mus:new" }],
+    [{ text: "⚡️ انتشار سریع (بقیهٔ مراحل اختیاری)", callback_data: "rxfast:start" }],
+    [{ text: "➕ انتشار ریمیکس جدید (همان مراحل قبلی)", callback_data: "d:mus:new" }],
     [{ text: "🧾 سفارش‌های بیت/میکس", callback_data: "d:mus:orders" }],
     [{ text: "⏳ منتظر تأیید" + (count("pending") ? " (" + count("pending") + ")" : ""), callback_data: "d:mus:list:pending:0" }, { text: "🗓 صف انتشار", callback_data: "d:mus:list:queue:0" }],
     [{ text: "🆕 ارسال‌های جدید", callback_data: "d:mus:list:new:0" }, { text: "✅ منتشرشده", callback_data: "d:mus:list:published:0" }],
@@ -15171,6 +15370,13 @@ function handleAdminRemixMessage_(message, session) {
   const data = draft.data || (draft.data = {});
   const details = data.requestDetails || (data.requestDetails = {});
   const skip = text === "-" || text === "ندارد" || text === "رد شو" || text.toLowerCase() === "skip";
+  // ۰.۱۸: دو مرحلهٔ اختیاری تازه (آرتیست‌های ریمیکس‌شده و لینک/ویدیوی اینستاگرام).
+  // هیچ‌کدام اجباری نیستند؛ با «ندارد» یا دکمهٔ «رد شدن» سریع رد می‌شوند.
+  const optionalKeyboard_ = function(label, cbState, draftId) {
+    return { inline_keyboard: [[
+      { text: "⏭ " + label, callback_data: "rxadm:skip:" + cbState + ":" + draftId }
+    ]] };
+  };
   const saveAndPrompt_ = function(state, prompt, markup) {
     saveMusicDraft_(draft);
     setSession_("M:" + uid, state, { draftId: draft.draftId });
@@ -15196,6 +15402,64 @@ function handleAdminRemixMessage_(message, session) {
   if (session.state === "ADM_REMIX_REMIXER") {
     details.remixer = skip ? "" : truncate_(text, 160);
     data.requestDetails = details;
+    saveAndPrompt_("ADM_REMIX_ORIGIN", "🎙 اسم آرتیست‌هایی که ازشان ریمیکس زده‌ای را بفرست (این‌ها در کپشن می‌آیند و هشتگ می‌شوند).\n" +
+      "اگر انگلیسی‌اش را هم داری در پرانتز بنویس: ایمجین دراگونز (Imagine Dragons)، سینا (Sina)\n" +
+      "برای رد کردن «ندارد» را بفرست.", optionalKeyboard_("رد کردن این بخش", "origin", draft.draftId));
+    return;
+  }
+  if (session.state === "ADM_REMIX_ORIGIN") {
+    if (skip) delete details.remixedArtists;
+    else {
+      const parsedOrigin = {};
+      rxFastApplyParsed_({}, parsedOrigin, { origin: text });
+      if (!parsedOrigin.remixedArtists || !parsedOrigin.remixedArtists.length) {
+        sendMessage_(chatId, "اسم معتبری پیدا نشد؛ دوباره بفرست یا «ندارد».", cancelKeyboard_());
+        return;
+      }
+      details.remixedArtists = parsedOrigin.remixedArtists;
+    }
+    data.requestDetails = details;
+    if ((session.data || {}).fromPanel) {
+      saveMusicDraft_(draft);
+      setSession_("M:" + uid, "ADM_REMIX_CHANNELS", { draftId: draft.draftId });
+      sendMessage_(chatId, "✅ ثبت شد. برای اعمال روی پست، «انتشار فوری» یا ویرایش دوباره را بزن.");
+      showAdminRemixChannels_(chatId, uid, draft);
+      return;
+    }
+    saveAndPrompt_("ADM_REMIX_INSTAGRAM", "📸 لینک پست/ریلز اینستاگرام این ریمیکس را بفرست تا در کپشن و دکمهٔ پست کانال پروموت شود.\n" +
+      "برای اینکه خودِ ویدیو هم زیر پست کانال برود، اول تنظیم «آپلود ویدیوی اینستاگرام در پست» را روشن کن.\n" +
+      "برای رد کردن «ندارد» را بفرست.", optionalKeyboard_("رد کردن اینستاگرام", "instagram", draft.draftId));
+    return;
+  }
+  if (session.state === "ADM_REMIX_INSTAGRAM") {
+    const videoUploadOn = String(getSetting_("IG_PROMO_VIDEO_UPLOAD") || "false") === "true";
+    const info = isMusicMediaMessage_(message) ? classifyMusicMedia_(message) : null;
+    const isVideo = !!(info && (info.kind === "video" || info.kind === "video_note" ||
+      (info.kind === "document" && /^video\//i.test(String(info.mimeType || "")))));
+    let saved = false;
+    if (skip) {
+      delete details.instagram;
+      saved = true;
+    } else if (isVideo) {
+      if (!videoUploadOn) { sendMessage_(chatId, "آپلود ویدیو خاموش است؛ لینک پست/ریلز را بفرست یا «ندارد».", cancelKeyboard_()); return; }
+      details.instagram = Object.assign({}, details.instagram || {}, { videoFileId: info.fileId, videoKind: info.kind, videoMime: info.mimeType || "" });
+      const capUrl = instagramUrlFrom_(String(message.caption || ""));
+      if (capUrl) details.instagram.postUrl = capUrl;
+      saved = true;
+    } else {
+      const url = instagramUrlFrom_(text);
+      if (!url) { sendMessage_(chatId, "لینک معتبر نبود. نمونه: https://www.instagram.com/reel/xxxx/ (یا «ندارد»)", cancelKeyboard_()); return; }
+      details.instagram = Object.assign({}, details.instagram || {}, { postUrl: url });
+      saved = true;
+    }
+    data.requestDetails = details;
+    if ((session.data || {}).fromPanel) {
+      saveMusicDraft_(draft);
+      setSession_("M:" + uid, "ADM_REMIX_CHANNELS", { draftId: draft.draftId });
+      sendMessage_(chatId, "✅ ثبت شد.");
+      showAdminRemixChannels_(chatId, uid, draft);
+      return;
+    }
     saveAndPrompt_("ADM_REMIX_FEAT", "آرتیست‌های مهمان را وارد کن؛ برای چند نفر با ویرگول جدا کن، یا «ندارد»:");
     return;
   }
@@ -15318,11 +15582,12 @@ function showRemixPanelHome_(chatId, uid, msgId) {
     "⏳ در انتظار بررسی: " + count("pending") + " · 🗓 صف انتشار: " + queued,
     "✅ منتشرشده: " + count("published") + (count("failed") ? " · ⚠️ ناموفق: " + count("failed") : ""),
     "",
-    "برای گذاشتن ریمیکس، «➕ انتشار ریمیکس جدید» را بزن؛ همهٔ اطلاعات با چند پیام پشت‌سرهم گرفته می‌شود."
+    "⚡️ مسیر سریع: فقط کاور + فایل MP3 لازم است؛ بقیهٔ مراحل (آرتیست‌های ریمیکس‌شده، لینک اینستاگرام، ژانر، کپشن) اختیاری‌اند.",
+    "🧭 مسیر کامل: «➕ انتشار ریمیکس جدید» — همان مراحل قبلی، ولی هر مرحله با «ندارد» یا دکمهٔ «⏭ رد کردن» رد می‌شود."
   ].join("\n");
   const rows = [
     [{ text: "➕ انتشار ریمیکس جدید", callback_data: "d:mus:new" }],
-    [{ text: "⚡️ انتشار سریع (۴ مرحله)", callback_data: "rxfast:start" }],
+    [{ text: "⚡️ انتشار سریع (بقیهٔ مراحل اختیاری)", callback_data: "rxfast:start" }],
     [{ text: "🗓 صف انتشار", callback_data: "d:mus:list:queue:0" }, { text: "⏳ منتظر تأیید", callback_data: "d:mus:list:pending:0" }],
     [{ text: "💎 ریمیکس‌های VIP", callback_data: "d:mus:vip" }, { text: "🧾 سفارش‌ها", callback_data: "d:mus:orders" }],
     [{ text: "🔄 بازخوانی", callback_data: "rxfast:home" }]
@@ -15338,7 +15603,9 @@ function showRemixPanelHome_(chatId, uid, msgId) {
 // اگر چیزی نبود، مقادیر قبلی پیش‌نویس (هنرمند پروفایل، کانال پیش‌فرض، دمو = فایل کامل) پر می‌شود.
 const RX_FAST_KEYS_ = [
   { key: "title", fa: "عنوان" }, { key: "artists", fa: "هنرمند" }, { key: "feat", fa: "همراه" },
-  { key: "genres", fa: "ژانر" }, { key: "story", fa: "کپشن" }, { key: "remixer", fa: "ریمیکسر" }
+  { key: "genres", fa: "ژانر" }, { key: "story", fa: "کپشن" }, { key: "remixer", fa: "ریمیکسر" },
+  { key: "origin", fa: "آرتیست اصلی" }, { key: "origin", fa: "ریمیکس از" }, { key: "origin", fa: "ریمیکس از اثر" }, { key: "origin", fa: "آرتیست‌های اصلی" }, { key: "origin", fa: "آرتیست‌های ریمیکس‌شده" },
+  { key: "instagram", fa: "اینستاگرام" }, { key: "instagram", fa: "لینک اینستاگرام" }, { key: "instagram", fa: "ویدیو اینستاگرام" }
 ];
 function rxFastParseText_(text) {
   const out = {};
@@ -15347,8 +15614,10 @@ function rxFastParseText_(text) {
     if (!m) return;
     const label = m[1].trim();
     const value = m[2].trim();
+    const aliasMap = { featuring: "feat", artist: "artists", caption: "story", genre: "genres", "remixed from": "origin", "original artist": "origin", original: "origin", ig: "instagram", insta: "instagram" };
+    const aliasKey = aliasMap[label.toLowerCase()] || label.toLowerCase();
     const hit = RX_FAST_KEYS_.find(function(k) {
-      return label === k.key || label === k.fa || label === "featuring" || label === "artist" || label === "caption" || label === "genre";
+      return label === k.key || label === k.fa || aliasKey === k.key;
     });
     if (!hit || !value) return;
     out[hit.key] = value;
@@ -15368,27 +15637,34 @@ function showFastRemixPanel_(chatId, uid, draft, prefix, editMsgId) {
   const details = d.requestDetails || {};
   const autoTitle = String(d.title || (b.cover && b.cover.caption ? String(b.cover.caption).split(/\r?\n/)[0] : "") || "").trim();
   if (!d.title && autoTitle) { d.title = truncate_(autoTitle, 120); draft.data = d; }
+  const remixed = remixedArtistsFrom_({ request: { details: details } });
+  const ig = details.instagram || {};
   const lines = [
     prefix ? prefix + "\n\n" : "",
     "⚡️ انتشار سریع ریمیکس",
     "━━━━━━━━━━━━━━━━━━",
-    (b.cover ? "✅" : "▫️") + " کاور" + (b.cover ? "" : " — یک عکس یا ویدیو بفرست") +
-      "\n" + (b.audio ? "✅" : "▫️") + " فایل MP3 کامل" + (b.audio ? "" : " — فایل صوتی را بفرست"),
-    "📀 عنوان: " + (d.title ? "«" + truncate_(d.title, 60) + "»" : "— (از کپشن کاور یا پیام بعدی)"),
-    "🎤 هنرمند: " + (d.artists ? d.artists : "— (از پروفایل پر می‌شود)") + (d.featuring ? " feat. " + d.featuring : ""),
+    // فقط دو چیز لازم است؛ بقیه اختیاری‌اند
+    "🔴 لازم: " + (b.cover ? "✅" : "▫️") + " کاور (عکس/ویدیو) · " + (b.audio ? "✅" : "▫️") + " فایل MP3",
+    "🟡 اختیاری؛ هر کدام را خواستی همین‌جا بفرست یا دکمه‌اش را بزن:",
+    "📀 عنوان: " + (d.title ? "«" + truncate_(d.title, 60) + "»" : "— (خودکار از کپشن کاور)"),
+    "🎤 هنرمند: " + (d.artists ? d.artists : "— (از پروفایل)") + (d.featuring ? " feat. " + d.featuring : ""),
+    "🎙 ریمیکس از اثرِ: " + (remixed.length ? remixed.map(remixedArtistLabel_).join(" · ") : "— (با «آرتیست‌های اصلی: …» پر کن تا هشتگ شوند)"),
+    (ig.postUrl ? "📸 اینستاگرام: " + ig.postUrl + (ig.videoFileId ? " · 🎬 ویدیو ثبت شد" : "") : "📸 اینستاگرام: — (لینک ویدیو/پست یا خود ویدیو را بفرست)"),
     d.genres && d.genres.length ? "🏷 ژانر: " + d.genres.join("، ") : "",
     "💎 نوع: " + (details.vipOnly ? "VIP پولی" : "عمومی") + " · ⬇️ دانلود: " + (details.downloadEnabled === false ? "خاموش" : "روشن"),
     "",
-    "می‌توانی همین حالا همه‌چیز را در یک پیام هم بفرستی؛ مثلاً:",
-    "عنوان: Night Drive\nهنرمند: Remix Paashaa\nهمراه: Sina\nژانر: Trap, Dark\nکپشن: نسخهٔ ریمیکس رسمی"
+    "همه‌چیز را می‌توانی در یک پیام هم بفرستی:",
+    "عنوان: Night Drive\nهنرمند: Remix Paashaa\nآرتیست‌های اصلی: Imagine Dragons\nژانر: Trap, Dark\nاینستاگرام: https://instagram.com/reel/xyz\nکپشن: نسخهٔ ریمیکس رسمی"
   ].filter(function(x) { return x !== ""; }).join("\n");
   const ready = !!(b.cover && b.audio);
   const rows = [];
   if (ready) rows.push([{ text: "✅ ثبت و صف انتشار", callback_data: "rxfast:save:" + draft.draftId }]);
   rows.push([{ text: "🚀 انتشار فوری", callback_data: "rxfast:pub:" + draft.draftId }, { text: (details.vipOnly ? "🌍 عمومی" : "💎 VIP پولی"), callback_data: "rxfast:vip:" + draft.draftId }]);
-  rows.push([{ text: (details.downloadEnabled === false ? "🟢 روشن‌کردن" : "🔴 خاموش‌کردن") + " دکمهٔ دانلود", callback_data: "rxfast:dl:" + draft.draftId },
-    { text: "📡 کانال‌ها", callback_data: "rxfast:ch:" + draft.draftId }]);
-  rows.push([{ text: "❌ لغو", callback_data: "rxfast:cancel:" + draft.draftId }]);
+  rows.push([{ text: (ig.postUrl ? "🔄 تغییر لینک اینستاگرام" : "📸 لینک / ویدیوی اینستاگرام"), callback_data: "rxfast:ig:" + draft.draftId },
+    { text: "🎙 آرتیست‌های اصلی", callback_data: "rxfast:origin:" + draft.draftId }]);
+  rows.push([{ text: "🎛 ژانر و کپشن", callback_data: "rxfast:more:" + draft.draftId },
+    { text: (details.downloadEnabled === false ? "🟢 دانلود روشن" : "🔴 دانلود خاموش"), callback_data: "rxfast:dl:" + draft.draftId }]);
+  rows.push([{ text: "📡 کانال‌ها", callback_data: "rxfast:ch:" + draft.draftId }, { text: "❌ لغو", callback_data: "rxfast:cancel:" + draft.draftId }]);
   sendOrEditAdminPanel_(chatId, editMsgId, lines, { inline_keyboard: rows });
 }
 function startFastRemixFlow_(chatId, uid) {
@@ -15435,6 +15711,70 @@ function handleFastRemixMessage_(message, session) {
   const text = String(message.text || message.caption || "").trim();
   const d = draft.data || (draft.data = {});
   const details = d.requestDetails || (d.requestDetails = {});
+  const state = String(session.state || "");
+  const backToPanel_ = function(note) {
+    draft.data = d;
+    rxFastTouch_(uid, draft, "RXFAST_BUNDLE");
+    showFastRemixPanel_(chatId, uid, draft, note);
+  };
+  const skipWords_ = /^(?:رد|ردکردن|حذف|پاک|بدون|skip|none|-|—)$/i;
+
+  // ۲-الف) مرحلهٔ اختیاری اینستاگرام (لینک پست/ریلز + ویدیو)
+  if (state === "RXFAST_IG") {
+    const videoUploadOn = String(getSetting_("IG_PROMO_VIDEO_UPLOAD") || "false") === "true";
+    const info = isMusicMediaMessage_(message) ? classifyMusicMedia_(message) : null;
+    const isVideo = !!(info && (info.kind === "video" || info.kind === "video_note" ||
+      (info.kind === "document" && /^video\//i.test(String(info.mimeType || "")))));
+    let savedAnything = false;
+    if (isVideo && videoUploadOn) {
+      details.instagram = Object.assign({}, details.instagram || {}, { videoFileId: info.fileId, videoKind: info.kind, videoMime: info.mimeType || "", videoCaption: info.caption || "" });
+      if (info.caption) {
+        const capUrl = instagramUrlFrom_(info.caption);
+        if (capUrl) details.instagram.postUrl = capUrl;
+      }
+      savedAnything = true;
+    } else if (isVideo && !videoUploadOn) {
+      sendMessage_(chatId, "برای آپلود ویدیو در پست، تنظیم «آپلود ویدیو در پست» باید روشن باشد. فعلاً لینک پست/ریلز را بفرست.");
+      return;
+    }
+    const rawText = String(message.text || message.caption || "").trim();
+    if (rawText && skipWords_.test(rawText)) {
+      if (details.instagram) delete details.instagram;
+      backToPanel_("🗑 لینک اینستاگرام حذف شد.");
+      return;
+    }
+    if (rawText && !isVideo) {
+      const url = instagramUrlFrom_(rawText);
+      if (!url) {
+        if (!savedAnything) { sendMessage_(chatId, "لینک معتبر نبود. نمونه: https://www.instagram.com/reel/xxxx/ یا @username"); return; }
+      } else {
+        details.instagram = Object.assign({}, details.instagram || {}, { postUrl: url });
+        savedAnything = true;
+      }
+    }
+    if (!savedAnything) { sendMessage_(chatId, "لینک پست/ریلز اینستاگرام یا فایل ویدیو را بفرست (یا «حذف»)."); return; }
+    const cur = details.instagram || {};
+    backToPanel_("📸 اینستاگرام ثبت شد" + (cur.videoFileId ? " (ویدیو هم آپلود می‌شود)." : ": " + (cur.postUrl || "")));
+    return;
+  }
+
+  // ۲-ب) مرحلهٔ اختیاری آرتیست‌های ریمیکس‌شده
+  if (state === "RXFAST_ORIGIN") {
+    const rawText = String(message.text || message.caption || "").trim();
+    if (!rawText) { sendMessage_(chatId, "اسم آرتیست‌ها را متنی بفرست (یا «حذف»)."); return; }
+    if (skipWords_.test(rawText)) {
+      delete details.remixedArtists;
+      backToPanel_("🗑 بخش آرتیست‌های اصلی خالی شد.");
+      return;
+    }
+    rxFastApplyParsed_(d, details, { origin: rawText });
+    const list = remixedArtistsFrom_({ request: { details: details } });
+    const tags = [];
+    list.forEach(function(x) { artistHashtagsFor_(x.fa).concat(artistHashtagsFor_(x.en)).forEach(function(tg) { if (tags.indexOf(tg) < 0) tags.push(tg); }); });
+    backToPanel_("🎙 ثبت شد: " + list.map(remixedArtistLabel_).join(" · ") + (tags.length ? "\n#" + tags.join(" #") : ""));
+    return;
+  }
+
   // ۱) رسانه: کاور و MP3 در هر مرحله‌ای قابل ارسال‌اند (به‌جای دو مرحلهٔ اجباری)
   if (isMusicMediaMessage_(message)) {
     const info = classifyMusicMedia_(message);
@@ -15478,6 +15818,19 @@ function handleFastRemixMessage_(message, session) {
 }
 function rxFastApplyParsed_(d, details, parsed) {
   if (parsed.title) d.title = truncate_(parsed.title, 120);
+  if (parsed.origin) {
+    // «آرتیست‌های اصلی: A, B (English Name)» → هر آیتم {fa, en}
+    const list = String(parsed.origin).split(/[,،|\n]+/).map(function(x) { return String(x || "").trim(); }).filter(Boolean);
+    details.remixedArtists = list.map(function(item) {
+      const m = item.match(/^(.+?)\s*[\(（]\s*([^\)）]+)\s*[\)）]$/);
+      if (m) return { fa: m[1].trim(), en: m[2].trim() };
+      return { fa: item, en: "" };
+    });
+  }
+  if (parsed.instagram) {
+    const url = instagramUrlFrom_(parsed.instagram);
+    if (url) { details.instagram = Object.assign({}, details.instagram || {}, { postUrl: url }); delete details.igPrompt; }
+  }
   if (parsed.artists) d.artists = sanitizeArtistName_(truncate_(parsed.artists, 120));
   if (parsed.feat) d.featuring = sanitizeArtistName_(truncate_(parsed.feat, 120));
   if (parsed.remixer) details.remixer = truncate_(parsed.remixer, 120);
@@ -15549,6 +15902,31 @@ function handleFastRemixCallback_(cb) {
     showAdminRemixChannels_(chatId, uid, draft, msgId);
     return;
   }
+  if (action === "ig" || action === "origin" || action === "more") {
+    // مرحلهٔ اختیاری: لینک/ویدیوی اینستاگرام، آرتیست‌های اصلی، یا ژانر و کپشن
+    const state = action === "ig" ? "RXFAST_IG" : (action === "origin" ? "RXFAST_ORIGIN" : "RXFAST_MORE");
+    setSession_("M:" + uid, state, { draftId: draft.draftId, chatId: chatId, panelMsgId: msgId });
+    const prompts = {
+      RXFAST_IG: "📸 لینک پست/ریلز اینستاگرام را بفرست (مثلاً https://www.instagram.com/reel/xxxx/)\n" +
+        (String(getSetting_("IG_PROMO_VIDEO_UPLOAD") || "false") === "true"
+          ? "می‌توانی خود ویدیو را هم بفرستی تا در پست کانال آپلود شود."
+          : "اگر ویدیو داری، اول تنظیم «آپلود ویدیو در پست» را روشن کن؛ الان فقط لینک ثبت می‌شود.") +
+        "\nبرای حذف: «حذف» را بفرست.",
+      RXFAST_ORIGIN: "🎙 اسم آرتیست‌هایی که ازشان ریمیکس زده‌ای را بفرست؛ اگر انگلیسی‌اش را هم داری در پرانتز بنویس:\n" +
+        "مثلاً: ایمجین دراگونز (Imagine Dragons)، سینا (Sina)\n" +
+        "این اسم‌ها در کپشن می‌آیند و به هشتگ تبدیل می‌شوند.",
+      RXFAST_MORE: "🎛 ژانر و کپشن را در یک پیام بفرست:\nژانر: Trap, Dark\nکپشن: نسخهٔ ریمیکس رسمی"
+    };
+    answerCallbackQuery_(cb.id);
+    sendOrEditAdminPanel_(chatId, msgId, prompts[state], { inline_keyboard: [[{ text: "↩️ برگشت به پنل سریع", callback_data: "rxfast:back:" + draft.draftId }]] });
+    return;
+  }
+  if (action === "back") {
+    clearSession_("M:" + uid);
+    answerCallbackQuery_(cb.id);
+    showFastRemixPanel_(chatId, uid, draft, "", msgId);
+    return;
+  }
   if (action === "save" || action === "pub") {
     answerCallbackQuery_(cb.id, action === "pub" ? "در حال انتشار…" : "در حال ثبت…");
     saveFastRemixSubmission_(chatId, uid, draft, action === "pub");
@@ -15588,13 +15966,18 @@ function showAdminRemixChannels_(chatId, uid, draft, editMsgId) {
   const isDownloadOn = details.downloadEnabled !== false && String(details.downloadEnabled).toLowerCase() !== "false";
   const scheduledAt = Number(d.scheduledAtValue) || 0;
   rows.push([{ text: "✏️ ویرایش کپشن", callback_data: "rxadm:caption:" + draft.draftId }, { text: "🏷 ویرایش هشتگ‌ها", callback_data: "rxadm:hashtags:" + draft.draftId }]);
+  rows.push([{ text: "🎙 آرتیست‌های اصلی", callback_data: "rxadm:origin:" + draft.draftId }, { text: "📸 لینک اینستاگرام", callback_data: "rxadm:ig:" + draft.draftId }]);
   rows.push([{ text: (isDownloadOn ? "🔴 خاموش‌کردن" : "🟢 روشن‌کردن") + " دکمهٔ دانلود", callback_data: "rxadm:download:" + draft.draftId },
     { text: scheduledAt ? "🗓 " + formatDate_(new Date(scheduledAt)) : "⏰ تعیین زمان انتشار", callback_data: "rxadm:schedule:" + draft.draftId }]);
   rows.push([{ text: "👁 پیش‌نمایش کامل", callback_data: "rxadm:preview:" + draft.draftId }, { text: "🔄 بازخوانی", callback_data: "rxadm:show:" + draft.draftId }]);
   rows.push([{ text: "⏳ قراردادن در صف", callback_data: "rxadm:queue:" + draft.draftId }, { text: "🚀 انتشار فوری", callback_data: "rxadm:publish:" + draft.draftId }]);
   rows.push([{ text: "❌ لغو", callback_data: "rxadm:cancel:" + draft.draftId }]);
   const publishTime = scheduledAt ? formatDate_(new Date(scheduledAt)) : "پس از تأیید، زمان‌بندی صف";
+  const remixedNames = remixedArtistsFrom_({ request: { details: (d.requestDetails || {}) } });
+  const igInfo = (d.requestDetails || {}).instagram || {};
   const text = "📡 تنظیم انتشار ریمیکس\n🎧 " + d.title + "\n🎤 " + (d.artists || "—") + (d.featuring ? " feat. " + d.featuring : "") +
+    (remixedNames.length ? "\n🎙 ریمیکس از: " + remixedNames.map(remixedArtistLabel_).join(" · ") : "") +
+    (igInfo.postUrl ? "\n📸 اینستاگرام: " + igInfo.postUrl : (igInfo.videoFileId ? "\n📸 اینستاگرام: ویدیو ضمیمه است" : "")) +
     "\n📍 کانال انتخاب‌شده: " + d.channels.length + " · 🗓 " + publishTime + " · ⬇️ دکمه دانلود: " + (isDownloadOn ? "روشن" : "خاموش") +
     "\nقالب پیش‌فرض هر کانال «قالب ریمیکس» است؛ پیش‌نمایش را پیش از تأیید ببین.";
   sendOrEditAdminPanel_(chatId, editMsgId, text, { inline_keyboard: rows });
@@ -15690,6 +16073,60 @@ function handleAdminRemixCallback_(cb) {
   const parts = String(cb.data || "").split(":");
   const action = parts[1] || "";
   if (!isAdmin_(uid) || !isAdminAuthenticated_(uid) || !hasAdminPermission_(uid, "submissions")) { answerCallbackQuery_(cb.id, "دسترسی نداری."); return; }
+  if (action === "origin" || action === "ig") {
+    const draft = getMusicDraft_(parts[2]);
+    if (!draft || String(draft.userId) !== uid) { answerCallbackQuery_(cb.id, "پیش‌نویس پیدا نشد."); return; }
+    answerCallbackQuery_(cb.id);
+    if (action === "origin") {
+      setSession_("M:" + uid, "ADM_REMIX_ORIGIN", { draftId: draft.draftId, fromPanel: true });
+      const cur = remixedArtistsFrom_({ request: { details: draft.data.requestDetails || {} } });
+      sendMessage_(chatId, "🎙 اسم آرتیست‌هایی که ازشان ریمیکس زده‌ای را بفرست (با ویرگول جدا کن؛ انگلیسی در پرانتز).\nفعلی: " + (cur.map(remixedArtistLabel_).join(" · ") || "—") + "\n(«ندارد» = پاک کردن)", cancelKeyboard_());
+      return;
+    }
+    const ig = (draft.data.requestDetails || {}).instagram || {};
+    setSession_("M:" + uid, "ADM_REMIX_INSTAGRAM", { draftId: draft.draftId, fromPanel: true });
+    sendMessage_(chatId, "📸 لینک پست/ریلز اینستاگرام (یا ویدیو، اگر آپلود ویدیو روشن باشد).\nفعلی: " + (ig.postUrl || (ig.videoFileId ? "ویدیو ضمیمه" : "—")) + "\n(«ندارد» = پاک کردن)", cancelKeyboard_());
+    return;
+  }
+  if (action === "skip") {
+    // رد کردن مرحلهٔ اختیاری (آرتیست‌های ریمیکس‌شده یا اینستاگرام) در جریان کلاسیک
+    const step = String(parts[2] || "");
+    const draft = getMusicDraft_(parts[3]);
+    if (!draft || String(draft.userId) !== uid) { answerCallbackQuery_(cb.id, "پیش‌نویس پیدا نشد."); return; }
+    const data = draft.data || (draft.data = {});
+    const details = data.requestDetails || (data.requestDetails = {});
+    const fromPanel = (() => { const s = getSession_("M:" + uid); return !!(s && (s.data || {}).fromPanel); })();
+    if (fromPanel) {
+      if (step === "origin") delete details.remixedArtists; else delete details.instagram;
+      data.requestDetails = details;
+      saveMusicDraft_(draft);
+      setSession_("M:" + uid, "ADM_REMIX_CHANNELS", { draftId: draft.draftId });
+      answerCallbackQuery_(cb.id, "رد شد.");
+      showAdminRemixChannels_(chatId, uid, draft);
+      return;
+    }
+    if (step === "origin") {
+      delete details.remixedArtists;
+      data.requestDetails = details;
+      saveMusicDraft_(draft);
+      setSession_("M:" + uid, "ADM_REMIX_INSTAGRAM", { draftId: draft.draftId });
+      answerCallbackQuery_(cb.id, "رد شد.");
+      sendMessage_(chatId, "📸 لینک پست/ریلز اینستاگرام این ریمیکس را بفرست تا در کپشن و دکمهٔ پست کانال پروموت شود.\nبرای رد کردن «ندارد» را بفرست.",
+        { inline_keyboard: [[{ text: "⏭ رد کردن اینستاگرام", callback_data: "rxadm:skip:instagram:" + draft.draftId }]] });
+      return;
+    }
+    if (step === "instagram") {
+      delete details.instagram;
+      data.requestDetails = details;
+      saveMusicDraft_(draft);
+      setSession_("M:" + uid, "ADM_REMIX_FEAT", { draftId: draft.draftId });
+      answerCallbackQuery_(cb.id, "رد شد.");
+      sendMessage_(chatId, "آرتیست‌های مهمان را وارد کن؛ برای چند نفر با ویرگول جدا کن، یا «ندارد»:", cancelKeyboard_());
+      return;
+    }
+    answerCallbackQuery_(cb.id, "این مرحله اختیاری است.");
+    return;
+  }
   if (action === "vip") {
     const draft = getMusicDraft_(parts[3]);
     if (!draft || String(draft.userId) !== uid) { answerCallbackQuery_(cb.id, "پیش‌نویس پیدا نشد."); return; }
