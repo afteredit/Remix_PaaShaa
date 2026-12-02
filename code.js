@@ -9,7 +9,7 @@
  * نسخه: 1.1.0 — انتشار سریع ریمیکس + سه پنل (مالک/ریمیکس پاشا/کاربر)، بدون رمز
  */
 const APP = {
-  VERSION: "1.3.0",
+  VERSION: "1.4.0",
   TZ: "Asia/Tehran",
   SHEETS: {
     SETTINGS: "Settings", USERS: "Users", SESSIONS: "Sessions", STARTS: "Starts",
@@ -827,6 +827,16 @@ const MSG = {
     POST_TEMPLATE_NATION: "🌐 سبک Trap Nation",
     POST_TEMPLATE_NCS: "🎧 سبک NCS",
     POST_TEMPLATE_CURATOR: "💠 سبک Selected / Proximity",
+    POST_TEMPLATE_BRUTALIST: "🖤 مینیمال درشت",
+    POST_TEMPLATE_TEASER: "⚡️ تیزر تک‌پیامی",
+    POST_TEMPLATE_DROP_SINGLE: "📀 دراپ تک‌پیامی",
+    POST_TEMPLATE_DUAL: "🧩 دوپیامی (کاور + اعتباردهی)",
+    POST_TEMPLATE_STORY_CAROUSEL: "📖 سه‌پیامی داستان",
+    POST_TEMPLATE_CREDITS_CARD: "🎼 کارت عوامل",
+    POST_TEMPLATE_QUOTE_CARD: "❝ کارت نقل‌قول",
+    POST_TEMPLATE_EP_THREAD: "💿 ترِد ترک‌لیست",
+    POST_TEMPLATE_COUNTDOWN: "⏳ شمارش معکوس",
+    POST_TEMPLATE_BONUS: "🎁 نسخهٔ جایزه (صوتی)",
     // ── نسخهٔ ۰.۱۳: اشتراک، قالب‌ها و لینک هنرمند ──
     VIP_PANEL_TITLE: "💎 باشگاه اشتراک فلورا",
     VIP_STATUS_NONE: "🚫 اشتراک فعال نداری. با اشتراک می‌توانی اثرت را در همهٔ کانال‌های ویژه منتشر کنی.",
@@ -1162,6 +1172,16 @@ const MSG = {
     POST_TEMPLATE_NATION: "🌐 Trap Nation style",
     POST_TEMPLATE_NCS: "🎧 NCS style",
     POST_TEMPLATE_CURATOR: "💠 Selected / Proximity style",
+    POST_TEMPLATE_BRUTALIST: "🖤 Minimal bold",
+    POST_TEMPLATE_TEASER: "⚡️ One-message teaser",
+    POST_TEMPLATE_DROP_SINGLE: "📀 One-message drop",
+    POST_TEMPLATE_DUAL: "🧩 Two-message (cover + credit)",
+    POST_TEMPLATE_STORY_CAROUSEL: "📖 Three-message story",
+    POST_TEMPLATE_CREDITS_CARD: "🎼 Credits card",
+    POST_TEMPLATE_QUOTE_CARD: "❝ Quote card",
+    POST_TEMPLATE_EP_THREAD: "💿 Tracklist thread",
+    POST_TEMPLATE_COUNTDOWN: "⏳ Countdown",
+    POST_TEMPLATE_BONUS: "🎁 Bonus audio",
     VIP_PANEL_TITLE: "💎 Flora subscription club",
     VIP_STATUS_NONE: "🚫 No active subscription. Subscribe to publish on premium channels.",
     VIP_STATUS_ACTIVE: "✅ Active plan: {p}\\n⏳ Valid until: {e}\\n🎵 This period: {u}/{q}\\n📡 Channels: {c}",
@@ -2398,6 +2418,7 @@ function adminPermissionForCallback_(data) {
   if (d === "a:broadcast" || d === "a:campaigns" || d.indexOf("bc:") === 0 || d.indexOf("acc:") === 0 || d.indexOf("bn:") === 0 || d.indexOf("ccp:") === 0) return "broadcast";
   if (d.indexOf("vipx:") === 0 || d.indexOf("rxpay:") === 0) return "settings";
   if (d.indexOf("rxadm:") === 0 || d.indexOf("so:") === 0) return "submissions";
+  if (d.indexOf("tplg:") === 0) return "channel";
   if (d.indexOf("pch:") === 0) return "channel";
   if (d.indexOf("rxfast:") === 0) return "submissions";
   // داشبورد ۰.۱۴: دسترسی هر دسته با بخش مربوطه سنجیده می‌شود
@@ -3244,6 +3265,7 @@ function dispatchCallbackQuery_(cb, uid, data, chatId) {
   if (data === "so:mine" || data.indexOf("so:user:") === 0) { handleUserServiceOrderCallback_(cb); return; }
   if (data.indexOf("tkt:") === 0) { handleSupportTicketCallback_(cb); return; }
   if (data.indexOf("rx:") === 0) { handleRemixCatalogCallback_(cb); return; }
+  if (data.indexOf("tplg:") === 0) { handleTemplateGalleryCallback_(cb); return; }
   if (data.indexOf("lg:") === 0) {
     const lang = data.split(":")[1] || "fa";
     if (!setLanguage_(uid, lang)) { answerCallbackQuery_(cb.id, t_(uid, "NO_ACCESS_BTN")); return; }
@@ -7242,7 +7264,8 @@ function publishReleaseToChannel_(sub, ch, stage, ctx) {
   let tplKey = normalizeTemplateKey_(ch.template);
   const remixMedia = isRemixSubmission_(sub) ? getSubmissionMedia_(sub.id) : [];
   const hasSeparateRemixDemo = remixMedia.some(function(item) { return item.kind === "demo_audio" && item.fileId; });
-  if (hasSeparateRemixDemo) tplKey = "remix";
+  // اگر مدیر برای این کانال یک قالب سبک‌دار انتخاب کرده، دمو بودن فایل نباید آن را عوض کند.
+  if (hasSeparateRemixDemo && !(POST_TEMPLATES_[tplKey] || {}).style) tplKey = "remix";
   // «بیشتر دیده شدن» VIP: اگر مدیر اجازه داده باشد، پست کاربر VIP روی کانال کلاسیک
   // با قالب ویژهٔ VIP منتشر می‌شود (پیش‌فرض خاموش است تا انتخاب مدیر محترم بماند).
   if (tplKey === "classic" && String(getSetting_("VIP_TEMPLATE_AUTO") || "false") === "true" && isVipUser_(sub.userId)) tplKey = "vip";
@@ -7276,6 +7299,29 @@ function publishReleaseToChannel_(sub, ch, stage, ctx) {
     cs.visual = true;
     savePublishStage_(sub, stage);
     syncLegacyStageFromChannels_(sub, stage);
+  }
+
+  // قالب‌های چندپیامی: پیام‌های بعدی همین پست (اعتباردهی، داستان، عوامل، ترک‌لیست…)
+  const styleKey = String((POST_TEMPLATES_[tplKey] || {}).style || "");
+  if (MULTI_MESSAGE_STYLES_.indexOf(styleKey) >= 0 && !cs.followUps) {
+    const followUps = buildStyleFollowUpMessages_(sub, styleKey, ch, {});
+    const sentIds = (cs.followUpMessageIds || []).slice();
+    // پاسخ‌ها به آخرین پیام همین پست (مثلاً فایل صوتی) می‌چسبند تا نخِ پست مرتب بماند.
+    const audioIds = cs.audioMessageIds || [];
+    const threadRoot = Number(audioIds[audioIds.length - 1] || 0) || Number((cs.visualMessageIds || [])[0] || 0) || Number(cs.captionMessageId || 0) || 0;
+    followUps.forEach(function(msg, index) {
+      const key = "followUpSent_" + index;
+      if (cs[key]) return;
+      const payload = { chat_id: ch.chatId, text: msg, parse_mode: "HTML", disable_web_page_preview: true };
+      if (threadRoot) payload.reply_to_message_id = threadRoot;
+      const r = telegramRequest_("sendMessage", payload);
+      if (r && r.ok && r.result) sentIds.push(Number(r.result.message_id));
+      cs[key] = true;
+      cs.followUpMessageIds = sentIds.slice();
+      savePublishStage_(sub, stage);
+    });
+    cs.followUps = true;
+    savePublishStage_(sub, stage);
   }
 
   // پروموت اینستاگرام: اگر مدیر خودِ ویدیوی اینستاگرام را فرستاده باشد، ویدیو
@@ -7457,6 +7503,16 @@ function editPublishedChannels_(sub) {
         const r = telegramRequest_("editMessageCaption", { chat_id: cs.chatId, message_id: vids[0], caption: caption, parse_mode: "HTML", reply_markup: markup || undefined });
         if (r && r.ok) ok = true;
       }
+    }
+    // روی ویرایش، متن پیام‌های بعدیِ همین پست هم تازه می‌شود
+    const styleKey = String((POST_TEMPLATES_[tplKey] || {}).style || "");
+    if (MULTI_MESSAGE_STYLES_.indexOf(styleKey) >= 0) {
+      const followUps = buildStyleFollowUpMessages_(sub, styleKey, ch, {});
+      (cs.followUpMessageIds || []).forEach(function(mid, idx) {
+        if (!followUps[idx]) return;
+        const rr = telegramRequest_("editMessageText", { chat_id: cs.chatId, message_id: Number(mid), text: followUps[idx], parse_mode: "HTML", disable_web_page_preview: true });
+        if (rr && rr.ok) ok = true;
+      });
     }
     (cs.audioMessageIds || []).forEach(function(mid, idx) {
       const tracks = getMusicLibrary_().filter(function(t) { return t.submissionId === sub.id; });
@@ -11169,6 +11225,7 @@ function deleteChannelPostMessages_(sub) {
       const cs = stage.channels[chId] || {};
       const chatId = cs.chatId || (getPublishChannelById_(chId) || {}).chatId;
       (cs.visualMessageIds || []).forEach(function(mid) { remove(chatId, mid); });
+      (cs.followUpMessageIds || []).forEach(function(mid) { remove(chatId, mid); });
       (cs.audioMessageIds || []).forEach(function(mid) { remove(chatId, mid); });
       if (cs.captionMessageId) remove(chatId, cs.captionMessageId);
     });
@@ -12008,7 +12065,58 @@ const POST_TEMPLATES_ = {
     key: "curator", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
     labelKey: "POST_TEMPLATE_CURATOR",
     desc: "سبک Selected / Proximity / MrSuicideSheep: «Music on a new level» + بلوک لینک‌های کانال و هنرمند"
-  }
+  },
+  // ── ۱۰ قالب تازه (۵ تکی + ۵ چندپیامی) ──
+  brutalist: {
+    key: "brutalist", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
+    labelKey: "POST_TEMPLATE_BRUTALIST", style: "brutalist", single: false,
+    desc: "مینیمالِ درشت: تیتر بزرگ + یک برش ۳۰ثانیه‌ای + دکمهٔ دانلود (سبک Lyrical Lemonade / کلاب)"
+  },
+  teaser: {
+    key: "teaser", cover: true, audio: "none", downloadOnCover: true, linkButtons: true,
+    labelKey: "POST_TEMPLATE_TEASER", style: "teaser", single: false,
+    desc: "تیزر تک‌پیامی: کاور + یک قلاب کوتاه + دعوت به کانال؛ بدون فایل صوتی (برای شورت/ریلز)"
+  },
+  drop_single: {
+    key: "drop_single", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true,
+    labelKey: "POST_TEMPLATE_DROP_SINGLE", style: "drop", single: true,
+    desc: "تک‌پیامی «دراپ»: فقط عنوان + هنرمند + برش ۳۰ثانیه + دکمهٔ دانلود (حداقل متن)"
+  },
+  dual: {
+    key: "dual", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_DUAL", style: "dual", single: false,
+    desc: "دوپیامی: کاور با تیتر و لینک‌ها + زیرش یک پیام متنی جدا با متن اعتباردهی (سبک Nation)"
+  },
+  story_carousel: {
+    key: "story_carousel", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_STORY_CAROUSEL", style: "carousel", single: false,
+    desc: "سه‌پیامی: کاور + داستان آهنگ در پیام دوم + اعتباردهی/لینک‌ها در پیام سوم"
+  },
+  credits_card: {
+    key: "credits_card", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_CREDITS_CARD", style: "credits", single: false,
+    desc: "چندپیامی کارت عوامل: کاور + کارت نوازنده/میکس/مستر + کارت لینک‌های هنرمند"
+  },
+  quote_card: {
+    key: "quote_card", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_QUOTE_CARD", style: "quote", single: false,
+    desc: "چندپیامی نقل‌قول: کاور + کارت «متن ترانه/نقل‌قول» + کارت دعوت به دانلود"
+  },
+  ep_thread: {
+    key: "ep_thread", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_EP_THREAD", style: "ep", single: false,
+    desc: "چندپیامی ترِک‌لیست: کاور + پیام فهرست ترک‌ها + پیام «همهٔ لینک‌ها» (برای آلبوم/EP)"
+  },
+  countdown: {
+    key: "countdown", cover: true, audio: "none", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_COUNTDOWN", style: "countdown", single: false,
+    desc: "چندپیامی شمارش معکوس: کارت «چند ساعت مانده» + کاور + پیام هشدار قبل از انتشار"
+  },
+  bonus: {
+    key: "bonus", cover: true, audio: "preview", downloadOnCover: true, linkButtons: true, separateMessage: true,
+    labelKey: "POST_TEMPLATE_BONUS", style: "bonus", single: false,
+    desc: "چندپیامی «نسخهٔ جایزه»: فایل صوتی جای کاور + دکمه‌های دانلود و اینستاگرام (نوع اصلی، بدون کاور، سریع‌ترین انتشار)"
+  },
 };
 function postTemplateKeys_() { return Object.keys(POST_TEMPLATES_); }
 function normalizeTemplateKey_(key) {
@@ -12539,6 +12647,190 @@ function templateLinksBlock_(sub, max) {
     return meta.emoji + " " + linkHtml_(l.url, meta.label);
   }).join("\n");
 }
+// ─────────────────── قالب‌های تازه (تک‌پیامی و چندپیامی) ───────────────────
+// هر قالب یک «سبک» دارد که در POST_TEMPLATES_[key].style ذخیره می‌شود. متن کاور و
+// پیام‌های بعدی از همین توابع ساخته می‌شوند تا در پیش‌نمایش و انتشار یکسان باشند.
+const MULTI_MESSAGE_STYLES_ = ["dual", "carousel", "credits", "quote", "ep", "countdown", "bonus"];
+// سبک‌هایی که متن کاورشان از موتور اختصاصی ساخته می‌شود (تک‌پیامی + چندپیامی)
+const STYLE_CAPTION_KEYS_ = ["brutalist", "teaser", "drop"].concat(MULTI_MESSAGE_STYLES_);
+
+function styleTitleText_(sub) {
+  return String(sub.title || "").trim() || "بدون عنوان";
+}
+function styleCredits_(sub) {
+  const credits = (typeof getSubmissionCredits_ === "function" ? getSubmissionCredits_(sub.id) : []) || [];
+  if (credits.length) return credits.map(function(c) { return "🎼 " + htmlEscape_(c.role || "Credit") + ": " + htmlEscape_(c.person || ""); });
+  const lines = (typeof creditLinesFor_ === "function" ? creditLinesFor_(sub) : []) || [];
+  return lines.map(function(l) { return "🎼 " + htmlEscape_(l); });
+}
+function styleArtistNames_(sub) {
+  const base = formatArtistNames_(sub.artists || "");
+  const feat = String(sub.featuring || "").trim();
+  return base + (feat ? " · feat. " + joinArtistsAmp_(feat) : "");
+}
+function styleBeatBlock_(sub) {
+  const details = (sub && sub.request && sub.request.details) || {};
+  const download = firstDownloadLink_(sub);
+  const lines = [];
+  if (download) lines.push("♫ <b>Download Link</b> ♫\n➥ " + linkHtml_(download, "دانلود / Download"));
+  const genres = genresForSubmission_(sub);
+  if (genres.length) lines.push("🎵 " + genres.map(function(g) { return htmlEscape_(g.replace(/_/g, " ")); }).join(" · "));
+  if (details.remixCode) lines.push("🔠 <b>" + htmlEscape_(String(details.remixCode)) + "</b>");
+  return lines.join("\n");
+}
+
+// متن کاور/پست اصلی برای سبک‌های تازه
+function buildStyleCoverCaption_(sub, tplKey, opts) {
+  const o = opts || {};
+  const details = (sub && sub.request && sub.request.details) || {};
+  const titleRaw = styleTitleText_(sub);
+  const tagline = String(getSetting_("POST_CURATOR_TAGLINE") || "Music on a new level.").trim();
+  const brand = String(getSetting_("BRAND_NAME") || "Remix PaaShaa");
+  const custom = String(sub.caption || "").trim();
+  const blocks = [];
+  if (tplKey === "brutalist") {
+    blocks.push("🖤 <b>" + htmlEscape_(titleRaw.toUpperCase()) + "</b>");
+    blocks.push(htmlEscape_(styleArtistNames_(sub)));
+    const genres = genresForSubmission_(sub);
+    if (genres.length) blocks.push("🎧 " + genres.map(function(g) { return htmlEscape_(g.replace(/_/g, " ")); }).join(" · "));
+    if (custom) blocks.push(htmlEscape_(custom));
+    const beat = styleBeatBlock_(sub);
+    if (beat) blocks.push(beat);
+  } else if (tplKey === "teaser") {
+    blocks.push("⚡️ <b>" + htmlEscape_(titleRaw) + "</b> — " + htmlEscape_(styleArtistNames_(sub)));
+    const hook = String(getSetting_("POST_TEASER_HOOK") || "۱۴ ثانیه از چیزی که امشب حالت را عوض می‌کند.").trim();
+    if (hook) blocks.push(htmlEscape_(hook));
+    if (custom) blocks.push(htmlEscape_(custom));
+    blocks.push("🎧 نسخهٔ کامل را از دکمهٔ زیر بگیر.");
+  } else if (tplKey === "drop_single") {
+    blocks.push("📀 <b>" + htmlEscape_(titleRaw) + "</b> · " + htmlEscape_(styleArtistNames_(sub)));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+  } else if (tplKey === "dual") {
+    blocks.push("🎵 <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+    if (custom) blocks.push("📖 " + htmlEscape_(custom));
+    const beat = styleBeatBlock_(sub);
+    if (beat) blocks.push(beat);
+  } else if (tplKey === "story_carousel") {
+    blocks.push("📖 <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    blocks.push("👉 داستان آهنگ و متن اعتباردهی در دو پیام بعدی همین پست.");
+  } else if (tplKey === "credits_card") {
+    blocks.push("🎼 <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    blocks.push("👥 عوامل ساخت این آهنگ در پیام بعدی.");
+  } else if (tplKey === "quote_card") {
+    blocks.push("❝ <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    blocks.push("💬 یک خط از این آهنگ که باید بشنوی — پیام بعدی.");
+  } else if (tplKey === "ep_thread") {
+    const tracks = trackLinesFor_(sub);
+    blocks.push("💿 <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    blocks.push("🧩 " + (tracks.length ? tracks.length + " ترک" : "تک‌آهنگ") + " — فهرست کامل در پیام بعدی.");
+  } else if (tplKey === "countdown") {
+    const when = sub.scheduledAt ? formatDate_(sub.scheduledAt) : "";
+    blocks.push("⏳ <b>" + htmlEscape_(titleRaw) + "</b>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    blocks.push("🗓 " + (when ? "انتشار: " + htmlEscape_(when) : "زمان انتشار به‌زودی اعلام می‌شود."));
+    blocks.push("🔔 برای از دست ندادنش، کانال را روشن نگه دار.");
+  } else if (tplKey === "bonus") {
+    blocks.push("🎁 <b>" + htmlEscape_(titleRaw) + "</b> · <i>نسخهٔ جایزه</i>");
+    blocks.push("🎤 " + htmlEscape_(styleArtistNames_(sub)));
+    const remixed = remixedArtistsCaptionBlock_(sub, false);
+    if (remixed.line) blocks.push(remixed.line);
+    if (custom) blocks.push("📖 " + htmlEscape_(custom));
+    if (details.remixCode) blocks.push("🔠 <b>کد: " + htmlEscape_(String(details.remixCode)) + "</b>");
+  }
+  return blocks.filter(Boolean).join("\n\n").trim();
+}
+
+// پیام‌های بعدی همین پست (برای قالب‌های چندپیامی) — هر آیتم یک پیام متنی
+// هم با «کلید قالب» و هم با «نام سبک» کار می‌کند تا در پیش‌نمایش و انتشار یکسان باشد.
+function templateKeyForStyleOrKey_(value) {
+  const v = String(value || "");
+  if (POST_TEMPLATES_[v]) return v;
+  const found = Object.keys(POST_TEMPLATES_).find(function(k) { return String(POST_TEMPLATES_[k].style || "") === v; });
+  return found || v;
+}
+function buildStyleFollowUpMessages_(sub, styleOrKey, ch, opts) {
+  const o = opts || {};
+  const tplKey = templateKeyForStyleOrKey_(styleOrKey);
+  const details = (sub && sub.request && sub.request.details) || {};
+  const custom = String(sub.caption || "").trim();
+  const msgs = [];
+  if (tplKey === "dual") {
+    const parts = [];
+    const credit = creditTemplateLines_(sub).trim();
+    if (credit) parts.push("📋 <blockquote>" + htmlEscape_(credit) + "</blockquote>");
+    const support = globalStyleSupportBlock_(sub);
+    if (support) parts.push(support);
+    if (!parts.length) parts.push("🎧 «" + htmlEscape_(styleTitleText_(sub)) + "» را با دوستات به اشتراک بگذار.");
+    msgs.push(parts.join("\n\n"));
+  } else if (tplKey === "story_carousel") {
+    const storyLabel = String(getSetting_("POST_STORY_LABEL") || "داستان این آهنگ");
+    const storyBody = custom || "این آهنگ از یک شب بی‌خوابی و یک ایدهٔ ساده شروع شد؛ بیشتر از همه، حسِ لحظهٔ اولش را نگه داشتیم.";
+    msgs.push("📝 <b>" + htmlEscape_(storyLabel) + "</b>\n\n" + htmlEscape_(storyBody));
+    const credits = styleCredits_(sub);
+    const credit = creditTemplateLines_(sub).trim();
+    const parts = [];
+    if (credits.length) parts.push(credits.join("\n"));
+    const support = globalStyleSupportBlock_(sub);
+    if (support) parts.push(support);
+    if (credit) parts.push("📋 <blockquote>" + htmlEscape_(credit) + "</blockquote>");
+    const links = templateLinksBlock_(sub);
+    if (links) parts.push(links);
+    msgs.push(parts.length ? parts.join("\n\n") : "🔗 لینک‌ها به‌زودی اینجا اضافه می‌شوند.");
+  } else if (tplKey === "credits_card") {
+    const credits = styleCredits_(sub);
+    msgs.push("🎼 <b>عوامل این آهنگ</b>\n\n" + (credits.length ? credits.join("\n") : "🎼 عوامل هنوز ثبت نشده."));
+    const artist = String(sub.artists || "").trim();
+    const links = templateLinksBlock_(sub);
+    const parts = ["🔗 <b>لینک‌های " + htmlEscape_(artist || "هنرمند") + "</b>"];
+    if (links) parts.push(links);
+    const support = globalStyleSupportBlock_(sub);
+    if (support) parts.push(support);
+    msgs.push(parts.join("\n\n"));
+  } else if (tplKey === "quote_card") {
+    const quote = custom || "«هر بار که این را پلی می‌کنی، یک شب دیگر از آن خیابان را برمی‌گردانی.»";
+    msgs.push("❝ <blockquote>" + htmlEscape_(quote) + "</blockquote>\n\n— " + htmlEscape_(String(sub.artists || "Artist")));
+    const download = firstDownloadLink_(sub);
+    const parts = ["⬇️ <b>همین حالا بشنو</b>"];
+    if (download) parts.push(linkHtml_(download, "دانلود / Stream"));
+    const support = globalStyleSupportBlock_(sub);
+    if (support) parts.push(support);
+    msgs.push(parts.join("\n\n"));
+  } else if (tplKey === "ep_thread") {
+    const tracks = trackLinesFor_(sub);
+    msgs.push("💿 <b>ترک‌لیست</b>\n\n" + (tracks.length ? tracks.map(function(t, i) { return (i + 1) + ". " + htmlEscape_(String(t)); }).join("\n") : "1. " + htmlEscape_(styleTitleText_(sub))));
+    const links = templateLinksBlock_(sub);
+    const beats = styleBeatBlock_(sub);
+    msgs.push("🔗 <b>همهٔ لینک‌ها</b>\n\n" + [beats, links].filter(Boolean).join("\n\n"));
+  } else if (tplKey === "countdown") {
+    const when = dateMillis_(sub.scheduledAt) || nowMs_() + 3600000;
+    const hours = Math.max(1, Math.round((when - nowMs_()) / 3600000));
+    msgs.push("⏳ <b>" + htmlEscape_(String(hours)) + " ساعت مانده</b>\n\n" + htmlEscape_("🗓 " + formatDate_(new Date(when))));
+    msgs.push("🔔 <b>یادآوری</b>\n\n" + htmlEscape_("به‌محض انتشار، فایل کامل و دکمهٔ دانلود همین‌جا می‌آید."));
+  } else if (tplKey === "bonus") {
+    const parts = [];
+    const support = globalStyleSupportBlock_(sub);
+    if (support) parts.push(support);
+    const links = templateLinksBlock_(sub);
+    if (links) parts.push(links);
+    const credit = creditTemplateLines_(sub).trim();
+    if (credit) parts.push("📋 <blockquote>" + htmlEscape_(credit) + "</blockquote>");
+    msgs.push(parts.length ? parts.join("\n\n") : "🎧 نسخهٔ جایزه را با دوستات به اشتراک بگذار.");
+  }
+  return msgs.map(function(m) { return String(m || "").trim(); }).filter(Boolean).slice(0, 3);
+}
+function isMultiMessageTemplate_(key) {
+  const meta = POST_TEMPLATES_[normalizeTemplateKey_(key)] || {};
+  return MULTI_MESSAGE_STYLES_.indexOf(String(meta.style || "")) >= 0;
+}
+
 function templateFooterBlocks_(sub, ch, opts) {
   const o = opts || {};
   const blocks = [];
@@ -12731,6 +13023,30 @@ function buildTemplateCaption_(submission, channel, options) {
       if (credit.length) blocks.push("🧩 " + credit.join("\n🧩 "));
       trackLinesFor_(sub).forEach(function(l) { blocks.push("🎼 " + l); });
     }
+  }
+
+  // سبک‌های تازه: متن کاور از موتور اختصاصی می‌آید (پیام‌های بعدی جدا ارسال می‌شوند)
+  const styleKey = String((opts.styleKey || (POST_TEMPLATES_[tplKey] || {}).style) || "");
+  if (styleKey && STYLE_CAPTION_KEYS_.indexOf(styleKey) >= 0) {
+    const styleCaption = buildStyleCoverCaption_(sub, tplKey, opts);
+    const tail = [];
+    // در قالب‌های چندپیامی، لینک‌ها در پیام‌های بعدی می‌آیند؛ در تک‌پیامی‌ها همین‌جا.
+    if (MULTI_MESSAGE_STYLES_.indexOf(styleKey) < 0) {
+      const styleLinks = templateLinksBlock_(sub);
+      if (styleLinks) tail.push(styleLinks);
+    }
+    const styleIg = igCaptionBlock_(sub);
+    if (styleIg) tail.push(styleIg);
+    if (opts.includeHashtags !== false) {
+      const styleTags = buildPostHashtags_(sub);
+      if (styleTags) tail.push(styleTags);
+      const styleArtistTags = artistHashtagsSection_(sub);
+      if (styleArtistTags) tail.push(styleArtistTags);
+    }
+    templateFooterBlocks_(sub, ch, opts).forEach(function(x) { tail.push(x); });
+    let out = [styleCaption].concat(tail).filter(Boolean).join("\n\n").trim();
+    if (out.length > 1024) out = out.slice(0, 1020).trim() + "…";
+    return out;
   }
 
   const links = templateLinksBlock_(sub);
@@ -13298,6 +13614,7 @@ function showPublishChannelsPanel_(chatId, uid, editMsgId) {
   inactive.forEach(function(c) {
     rows.push([{ text: "⏸ " + truncate_(c.title, 30) + " · غیرفعال", callback_data: "pch:ch:" + c.id }]);
   });
+  rows.push([{ text: "🎨 گالری قالب‌های پست (" + postTemplateKeys_().length + " قالب)", callback_data: "tplg:list:single:0" }]);
   rows.push([{ text: "➕ افزودن کانال", callback_data: "pch:add" }, { text: "🔄 انتقال کانال‌های قدیمی", callback_data: "pch:sync" }]);
   rows.push([{ text: "🧭 حالت انتخاب: " + (channelSelectionMode_() === "user" ? "هنرمند" : "مدیر"), callback_data: "pch:mode" }]);
   rows.push([{ text: "⬅️ بازگشت", callback_data: "d:ch:hub" }]);
@@ -13305,6 +13622,130 @@ function showPublishChannelsPanel_(chatId, uid, editMsgId) {
   if (editMsgId) sendOrEditAdminPanel_(chatId, editMsgId, text, { inline_keyboard: rows });
   else sendMessage_(chatId, text, { inline_keyboard: rows });
 }
+// ── گالری قالب‌ها: انتخاب، پیش‌نمایش و تعیین قالب کانال‌ها از دل منو ──
+const TEMPLATE_GROUPS_ = [
+  { key: "single", icon: "1️⃣", label: "تک‌پیامی", filter: function(m) { return !m.separateMessage; } },
+  { key: "multi", icon: "🧵", label: "چند‑پیامی", filter: function(m) { return !!m.separateMessage; } }
+];
+function templateSampleSubmission_(tplKey) {
+  const when = new Date(nowMs_() + 3 * 3600000);
+  return {
+    id: "SAMPLE-" + normalizeTemplateKey_(tplKey), userId: "0", mode: "simple",
+    title: "Night Drive", artists: "Remix PaaShaa", featuring: "Sina",
+    caption: "", status: "approved", scheduledAt: when,
+    links: [
+      { platform: "soundcloud", url: "https://soundcloud.com/remixpaashaa/night-drive", label: "SoundCloud" },
+      { platform: "spotify", url: "https://open.spotify.com/track/sample", label: "Spotify" }
+    ],
+    platformVisible: {},
+    request: {
+      details: {
+        isRemix: true, genres: [{ label: "Trap", tag: "Trap" }],
+        remixedArtists: [{ fa: "ایمجین دراگونز", en: "Imagine Dragons" }],
+        artistLinks: [{ platform: "instagram", url: "https://instagram.com/dragons", label: "Instagram" }],
+        instagram: { postUrl: "https://www.instagram.com/reel/SAMPLE/" },
+        remixCode: "RMX-2049"
+      }
+    }
+  };
+}
+function showTemplateGallery_(chatId, uid, group, page, editMsgId) {
+  if (!adminGate_(chatId, uid, "channel")) return;
+  const g = String(group || "single");
+  const groupMeta = TEMPLATE_GROUPS_.find(function(x) { return x.key === g; }) || TEMPLATE_GROUPS_[0];
+  const keys = postTemplateKeys_().filter(function(k) { return groupMeta.filter(POST_TEMPLATES_[k]); });
+  const size = 6;
+  const pages = Math.max(1, Math.ceil(keys.length / size));
+  const p = Math.max(0, Math.min(Number(page) || 0, pages - 1));
+  const visible = keys.slice(p * size, p * size + size);
+  const current = normalizeTemplateKey_(getSetting_("MAIN_CHANNEL_TEMPLATE"));
+  const lines = [
+    "🎨 گالری قالب‌های پست — " + groupMeta.icon + " " + groupMeta.label,
+    "━━━━━━━━━━━━━━━━━━",
+    groupMeta.key === "multi"
+      ? "این قالب‌ها پست را در چند پیام می‌فرستند: کاور + پیام‌های بعدی (اعتباردهی، داستان، عوامل، ترک‌لیست)."
+      : "این قالب‌ها کل پست را در یک پیام (کاور + کپشن + دکمه‌ها) می‌فرستند.",
+    "",
+    "قالب فعلی کانال اصلی: " + postTemplateLabel_(current)
+  ];
+  const rows = [];
+  let buf = [];
+  visible.forEach(function(k) {
+    const m = POST_TEMPLATES_[k];
+    buf.push({ text: (current === k ? "✅ " : "") + t_("", m.labelKey), callback_data: "tplg:show:" + k });
+    if (buf.length === 2) { rows.push(buf); buf = []; }
+  });
+  if (buf.length) rows.push(buf);
+  const nav = [];
+  if (pages > 1) {
+    nav.push({ text: "◀️", callback_data: "tplg:list:" + g + ":" + Math.max(0, p - 1) });
+    nav.push({ text: (p + 1) + "/" + pages, callback_data: "tplg:noop" });
+    nav.push({ text: "▶️", callback_data: "tplg:list:" + g + ":" + Math.min(pages - 1, p + 1) });
+  }
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: (g === "single" ? "✅ " : "") + "1️⃣ تک‌پیامی", callback_data: "tplg:list:single:0" },
+             { text: (g === "multi" ? "✅ " : "") + "🧵 چند‑پیامی", callback_data: "tplg:list:multi:0" }]);
+  rows.push([{ text: "⬅️ کانال‌ها و قالب‌ها", callback_data: "pch:panel" }, { text: "🏠 منو", callback_data: "d:home" }]);
+  if (editMsgId) sendOrEditAdminPanel_(chatId, editMsgId, lines.join("\n"), { inline_keyboard: rows });
+  else sendMessage_(chatId, lines.join("\n"), { inline_keyboard: rows });
+}
+function showTemplateGalleryDetail_(chatId, uid, tplKey, editMsgId) {
+  if (!adminGate_(chatId, uid, "channel")) return;
+  const key = normalizeTemplateKey_(tplKey);
+  const meta = POST_TEMPLATES_[key];
+  const sample = templateSampleSubmission_(key);
+  const isMain = normalizeTemplateKey_(getSetting_("MAIN_CHANNEL_TEMPLATE")) === key;
+  const lines = [
+    "🎨 " + t_(uid, meta.labelKey),
+    "━━━━━━━━━━━━━━━━━━",
+    "🧵 نوع ارسال: " + (meta.separateMessage ? "چند‑پیامی (کاور + پیام‌های بعدی)" : "تک‌پیامی"),
+    "🖼 کاور: " + (meta.cover ? "دارد" : "ندارد") + " · 🎧 صدا: " +
+      (meta.audio === "full" ? "آهنگ کامل" : meta.audio === "preview" ? "برش پیش‌نمایش" : "بدون صدا"),
+    "⬇️ دکمهٔ دانلود روی کاور: " + (meta.downloadOnCover ? "روشن" : "خاموش") + (isMain ? " · ✅ قالب فعلی کانال اصلی" : ""),
+    "",
+    "📝 " + meta.desc
+  ];
+  const followUps = buildStyleFollowUpMessages_(sample, String(meta.style || ""), null, {});
+  if (followUps.length) lines.push("🧵 پیام‌های بعدی: " + followUps.length + " پیام (متن اعتباردهی/داستان/عوامل)");
+  const rows = [
+    [{ text: "👁 پیش‌نمایش کامل", callback_data: "tplg:preview:" + key }],
+    [{ text: "🏠 قالب کانال اصلی", callback_data: "tplg:setmain:" + key }]
+  ];
+  const channels = getPublishChannelRows_();
+  if (channels.length) {
+    rows.push([{ text: "📡 تعیین برای کدام کانال؟", callback_data: "tplg:noop" }]);
+    channels.slice(0, 6).forEach(function(ch) {
+      rows.push([{ text: (normalizeTemplateKey_(ch.template) === key ? "✅ " : "📺 ") + truncate_(ch.title, 24), callback_data: "tplg:assign:" + key + ":" + ch.id }]);
+    });
+  }
+  rows.push([{ text: "⬅️ گالری", callback_data: "tplg:list:" + (meta.separateMessage ? "multi" : "single") + ":0" }]);
+  if (editMsgId) sendOrEditAdminPanel_(chatId, editMsgId, lines.join("\n"), { inline_keyboard: rows });
+  else sendMessage_(chatId, lines.join("\n"), { inline_keyboard: rows });
+}
+function previewTemplateInChat_(chatId, uid, tplKey) {
+  const key = normalizeTemplateKey_(tplKey);
+  const meta = POST_TEMPLATES_[key];
+  const sample = templateSampleSubmission_(key);
+  const ch = { id: "sample", chatId: String(chatId), title: "پیش‌نمایش", username: "", template: key, footer: "" };
+  const caption = buildTemplateCaption_(sample, ch, { template: key });
+  const note = "👁 <b>پیش‌نمایش قالب</b> — " + htmlEscape_(t_(uid, meta.labelKey)) + "\n" + htmlEscape_(meta.desc);
+  sendMessage_(chatId, note, { inline_keyboard: [
+    [{ text: "✅ همین را برای کانال اصلی بگذار", callback_data: "tplg:setmain:" + key }],
+    [{ text: "⬅️ جزئیات قالب", callback_data: "tplg:show:" + key }, { text: "🎨 گالری", callback_data: "tplg:list:" + (meta.separateMessage ? "multi" : "single") + ":0" }]
+  ] });
+  sendMessage_(chatId, caption, null, { parse_mode: "HTML" });
+  const followUps = buildStyleFollowUpMessages_(sample, String(meta.style || ""), ch, {});
+  followUps.forEach(function(msg, i) {
+    sendMessage_(chatId, "🧵 <b>پیام " + (i + 2) + " همین پست</b>\n\n" + msg, null, { parse_mode: "HTML" });
+  });
+  if (followUps.length) sendMessage_(chatId, "ℹ️ این قالب پست را در " + (followUps.length + 1) + " پیام منتشر می‌کند (پیام اول: کاور/کپشن).");
+}
+function setMainChannelTemplate_(tplKey) {
+  const key = normalizeTemplateKey_(tplKey);
+  setSetting_("MAIN_CHANNEL_TEMPLATE", key);
+  return key;
+}
+
 function showPublishChannelDetail_(chatId, uid, channelId, editMsgId) {
   if (!adminGate_(chatId, uid, "channel")) return;
   const ch = getPublishChannelById_(channelId);
@@ -13412,6 +13853,39 @@ function handlePublishChannelCallback_(cb) {
     const sample = { id: "SAMPLE", mode: "simple", title: "نمونهٔ آهنگ", artists: "هنرمند نمونه", featuring: "", caption: "این یک پیش‌نمایش از متن قالب است.", links: [], platformVisible: {}, request: { details: {} } };
     answerCallbackQuery_(cb.id);
     sendMessage_(chatId, buildTemplateCaption_(sample, ch, { template: ch.template }), null, { parse_mode: "HTML" });
+    return;
+  }
+  answerCallbackQuery_(cb.id, "نامعتبر");
+}
+
+function handleTemplateGalleryCallback_(cb) {
+  const uid = String(cb.from.id);
+  const chatId = String(cb.message && cb.message.chat ? cb.message.chat.id : uid);
+  const msgId = cb.message && cb.message.message_id ? cb.message.message_id : null;
+  const parts = String(cb.data || "").split(":");
+  const action = parts[1] || "";
+  if (!hasAdminPermission_(uid, "channel")) { answerCallbackQuery_(cb.id, "دسترسی نداری."); return; }
+  if (action === "noop") { answerCallbackQuery_(cb.id); return; }
+  if (action === "list") { answerCallbackQuery_(cb.id); showTemplateGallery_(chatId, uid, parts[2] || "single", Number(parts[3]) || 0, msgId); return; }
+  if (action === "show") { answerCallbackQuery_(cb.id); showTemplateGalleryDetail_(chatId, uid, parts[2] || "", msgId); return; }
+  if (action === "preview") { answerCallbackQuery_(cb.id, "در حال ساخت پیش‌نمایش…"); previewTemplateInChat_(chatId, uid, parts[2] || ""); return; }
+  if (action === "setmain") {
+    const key = setMainChannelTemplate_(parts[2] || "");
+    logAdminAction_(uid, "main_template", "main", key);
+    answerCallbackQuery_(cb.id, "✅ " + postTemplateLabel_(key) + " برای کانال اصلی ثبت شد");
+    sendMessage_(chatId, "✅ قالب کانال اصلی شد: " + postTemplateLabel_(key) + "\n" + postTemplateMeta_(key).desc);
+    showTemplateGalleryDetail_(chatId, uid, key, msgId);
+    return;
+  }
+  if (action === "assign") {
+    const key = normalizeTemplateKey_(parts[2] || "");
+    const channelId = String(parts[3] || "");
+    const ok = setPublishChannelTemplate_(channelId, key);
+    logAdminAction_(uid, "channel_template", channelId, key);
+    answerCallbackQuery_(cb.id, ok ? "✅ ثبت شد" : "کانال پیدا نشد");
+    const ch = getPublishChannelRows_().find(function(c) { return String(c.id) === channelId; });
+    if (ok) sendMessage_(chatId, "✅ قالب «" + postTemplateLabel_(key) + "» برای " + ((ch && ch.title) || channelId) + " ثبت شد.");
+    showTemplateGalleryDetail_(chatId, uid, key, msgId);
     return;
   }
   answerCallbackQuery_(cb.id, "نامعتبر");
@@ -13673,6 +14147,7 @@ function showDashboardHome_(chatId, uid, msgId) {
     [{ text: "🎵 مدیریت موزیک" + (pending ? " (" + pending + ")" : ""), callback_data: "d:mus:hub" }],
     [{ text: "👥 مدیریت کاربران", callback_data: "d:usr:hub" }, { text: "📡 مدیریت کانال‌ها", callback_data: "d:ch:hub" }],
     [{ text: "💬 تیکت‌های پشتیبانی", callback_data: "d:sup:hub" }, { text: "📊 آمار کلی", callback_data: "d:st:hub" }],
+    [{ text: "🎨 گالری قالب‌های پست", callback_data: "tplg:list:single:0" }],
     [{ text: "⚙️ تنظیمات و امکانات بیشتر", callback_data: "d:sys:hub" }, { text: "🔄 بازخوانی", callback_data: "d:home" }]
   ];
   if (!pubOn || !qOn) rows.unshift([{ text: "🛑 انتشار متوقف است — بررسی کن", callback_data: "d:sys:emergency" }]);
@@ -15750,6 +16225,7 @@ function showRemixPanelHome_(chatId, uid, msgId) {
     [{ text: "⚡️ انتشار سریع (بقیهٔ مراحل اختیاری)", callback_data: "rxfast:start" }],
     [{ text: "🗓 صف انتشار", callback_data: "d:mus:list:queue:0" }, { text: "⏳ منتظر تأیید", callback_data: "d:mus:list:pending:0" }],
     [{ text: "💎 ریمیکس‌های VIP", callback_data: "d:mus:vip" }, { text: "🧾 سفارش‌ها", callback_data: "d:mus:orders" }],
+    [{ text: "🎨 گالری قالب‌های پست", callback_data: "tplg:list:single:0" }],
     [{ text: "🔄 بازخوانی", callback_data: "rxfast:home" }]
   ];
   sendOrEditAdminPanel_(chatId, msgId, lines, { inline_keyboard: rows });
