@@ -493,15 +493,22 @@ function db_() {
 }
 function sheet_(name) {
   const ss = db_();
+  if (!ss) throw new Error("دیتابیس در دسترس نیست: کد باید از دل یک Google Sheet ساخته شده باشد (Extensions → Apps Script) و «۱) ساخت دیتابیس» اجرا شود.");
+  const hdr = SCHEMA[name] || ["key", "value"];
   let sh = ss.getSheetByName(name);
-  if (!sh) {
-    const hdr = SCHEMA[name] || ["key", "value"];
-    try { sh = ss.insertSheet(name); } catch (e) { sh = ss.getSheetByName(name); }
-    if (!sh) throw new Error("sheet not available: " + name);
-    if (sh.getMaxColumns() < hdr.length) sh.insertColumnsAfter(sh.getMaxColumns(), hdr.length - sh.getMaxColumns());
-    sh.getRange(1, 1, 1, hdr.length).setValues([hdr]);
-    sh.setFrozenRows(1);
+  if (sh) {
+    // Self-heal: installs created by an older schema may have a narrower grid
+    // than the current table — widen it so reads/writes never throw mid-request.
+    if (sh.getMaxColumns() < hdr.length) {
+      try { sh.insertColumnsAfter(sh.getMaxColumns(), hdr.length - sh.getMaxColumns()); } catch (e) {}
+    }
+    return sh;
   }
+  try { sh = ss.insertSheet(name); } catch (e) { sh = ss.getSheetByName(name); }
+  if (!sh) throw new Error("sheet not available: " + name);
+  if (sh.getMaxColumns() < hdr.length) sh.insertColumnsAfter(sh.getMaxColumns(), hdr.length - sh.getMaxColumns());
+  sh.getRange(1, 1, 1, hdr.length).setValues([hdr]);
+  sh.setFrozenRows(1);
   return sh;
 }
 // Creates/updates every sheet and header (idempotent).
@@ -1282,7 +1289,7 @@ function handleStart_(ctx, payload) {
   const u = ensureUser_(ctx.from, src);
   if (blocked_(u)) { reply_(ctx, "⛔️ حساب شما مسدود شده است.\nکد کاربری: <code>" + esc_(ctx.userId) + "</code>"); return; }
   if (cfgBool_("MAINTENANCE_MODE") && !isOwner_(ctx.userId)) {
-    reply_(ctx, "🛠 " + esc_(cfg_("MAINTENANCE_TEXT")));
+    reply_(ctx, esc_(cfg_("MAINTENANCE_TEXT")));
     return;
   }
   if (wasNew) {
@@ -3528,7 +3535,10 @@ function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) return ContentService.createTextOutput("OK");
     const ws = String(PropertiesService.getScriptProperties().getProperty("WEBHOOK_SECRET") || "");
-    if (ws && e.parameter && e.parameter.ws && String(e.parameter.ws) !== ws) return ContentService.createTextOutput("FORBIDDEN");
+    if (ws && e.parameter && e.parameter.ws && String(e.parameter.ws) !== ws) {
+      logError_("doPost", new Error("webhook secret mismatch — reconnect the webhook from the Sheet menu"));
+      return ContentService.createTextOutput("FORBIDDEN");
+    }
     const update = JSON.parse(e.postData.contents);
     handleUpdate_(update);
   } catch (err) {
@@ -3552,7 +3562,14 @@ function handleUpdate_(u) {
     else if (u.message) handleMessage_(u.message);
     else if (u.channel_post) handleChannelPost_(u.channel_post);
     else if (u.my_chat_member) handleChatMember_(u.my_chat_member);
-  } catch (err) { logError_("handleUpdate", err); }
+  } catch (err) {
+    logError_("handleUpdate", err);
+    // Never leave the user with total silence: best-effort visible notice.
+    try {
+      if (u && u.callback_query) answerCb_(u.callback_query.id, "⚠️ خطای داخلی رخ داد؛ دوباره تلاش کن.", true);
+      else if (u && u.message && u.message.chat) sendMsg_(u.message.chat.id, "⚠️ خطای داخلی رخ داد و پیامت پردازش نشد.\nجزئیات در لاگ خطا ثبت شد.", null, { parse: false });
+    } catch (e) {}
+  }
 }
 // Forwarded channel posts while connecting a channel give us the chat id (private channels).
 function handleChannelPost_(m) {
@@ -3591,7 +3608,7 @@ function handleMessage_(m) {
   const u = user_(ctx.userId);
   if (blocked_(u)) { if (ctx.text) reply_(ctx, "⛔️ حساب شما مسدود شده است."); return; }
   if (cfgBool_("MAINTENANCE_MODE") && !isOwner_(ctx.userId) && !/^\/start/.test(ctx.text || "")) {
-    reply_(ctx, "🛠 " + esc_(cfg_("MAINTENANCE_TEXT")));
+    reply_(ctx, esc_(cfg_("MAINTENANCE_TEXT")));
     return;
   }
   // /start with deep-link payload
@@ -4271,6 +4288,7 @@ function onOpen() {
       .addItem("اتصال وب‌هوک", "connectWebhook")
       .addItem("بررسی وب‌هوک", "checkWebhook")
       .addItem("قطع وب‌هوک", "disconnectWebhook")
+      .addItem("🔍 عیب‌یابی کامل", "diagnoseAll")
       .addSeparator()
       .addItem("نصب تریگرهای پس‌زمینه", "installAllTriggers")
       .addItem("اجرای صف انتشار الان", "runPublishQueueNow")
@@ -4499,4 +4517,71 @@ function healthCheck() {
   out.webhook = wh.ok ? (wh.result.url ? "set" : "not set") : "?";
   out.owner = cfg_("OWNER_ID") ? "set" : "missing";
   return out;
+}
+// «🔍 عیب‌یابی کامل» — one click that answers "why doesn't the bot respond".
+function diagnoseAll() {
+  const L = [];
+  const ok = function (s) { L.push("✅ " + s); };
+  const bad = function (s) { L.push("❌ " + s); };
+  const warn = function (s) { L.push("⚠️ " + s); };
+  // 1) environment
+  try { props_(); ok("Script Properties در دسترس"); } catch (e) { bad("Script Properties: " + e.message); }
+  let ss = null;
+  try { ss = db_(); } catch (e) {}
+  if (ss) ok("اتصال به اسپریدشیت" + (scriptProp_("SPREADSHEET_ID") ? " (با SPREADSHEET_ID)" : " (از پروژهٔ متصل)"));
+  else bad("دیتابیس در دسترس نیست — پروژه باید از دل یک Google Sheet ساخته شده باشد (Extensions → Apps Script) و «۱) ساخت دیتابیس» خورده باشد.");
+  // 2) tables
+  try { ensureSheets_(); ok("همه تب‌ها و سرستون‌ها آماده‌اند"); } catch (e) { bad("ساخت تب‌ها: " + String(e.message || e)); }
+  // 3) token
+  const t = resolveBotToken_();
+  if (!t) bad("توکن ربات ثبت نیست — «۲) ثبت توکن ربات»");
+  else {
+    const me = telegramCallWith_(t, "getMe", {});
+    if (me.ok) ok("توکن سالم: @" + me.result.username);
+    else bad("تلگرام توکن را قبول نکرد: " + String(me.description || me.error_code));
+  }
+  // 4) owner + maintenance
+  if (cfg_("OWNER_ID")) ok("مالک: " + cfg_("OWNER_ID")); else bad("OWNER_ID ثبت نیست — «۳) ثبت شناسهٔ مالک»");
+  if (cfgBool_("MAINTENANCE_MODE")) warn("MAINTENANCE_MODE روشن است — کاربران پیام تعمیر می‌بینند.");
+  // 5) webhook
+  const wh = tg_("getWebhookInfo", {});
+  if (!wh.ok) bad("getWebhookInfo: " + String(wh.description || wh.error_code || "?"));
+  else {
+    const url = String((wh.result && wh.result.url) || "");
+    if (!url) bad("وب‌هوک وصل نیست — «اتصال وب‌هوک» را بزن.");
+    else {
+      ok("وب‌هوک: " + url.replace(/\?.*$/, ""));
+      if (!/\/exec(?:\?|$)/.test(url)) bad("URL وب‌هوک به /exec ختم نمی‌شود.");
+      const pend = Number((wh.result.pending_update_count) || 0);
+      if (pend) warn(pend + " آپدیت در صف مانده (پردازش نمی‌شوند؟).");
+      if (wh.result.last_error_message) bad("آخرین خطای تلگرام: " + wh.result.last_error_message);
+      else ok("تلگرام خطایی گزارش نکرده.");
+      const sec = scriptProp_("WEBHOOK_SECRET");
+      const m = url.match(/[?&]ws=([^&]+)/);
+      if (sec && m && decodeURIComponent(m[1]) !== sec) {
+        bad("رمز ws در URL با WEBHOOK_SECRET نمی‌خواند → تلگرام FORBIDDEN می‌گیرد و ربات بی‌صدا جواب نمی‌دهد. «قطع وب‌هوک» بعد «اتصال وب‌هوک».");
+      } else if (sec && !m) warn("URL پارامتر ws ندارد (رمز وب‌هوک نادیده گرفته می‌شود).");
+      else ok("رمز وب‌هوک هماهنگ است.");
+    }
+  }
+  // 6) background triggers
+  try {
+    const tr = ScriptApp.getProjectTriggers().map(function (x) { return x.getHandlerFunction(); });
+    const need = ["publishQueueJob", "broadcastJob", "notifWorkerJob", "maintenanceJob"];
+    const miss = need.filter(function (f) { return tr.indexOf(f) < 0; });
+    if (miss.length) warn("تریگر نصب نیست: " + miss.join(", ") + " — «نصب تریگرهای پس‌زمینه».");
+    else ok("تریگرهای پس‌زمینه نصب‌اند.");
+  } catch (e) { warn("خواندن تریگرها: " + String(e.message || e)); }
+  // 7) last internal errors
+  try {
+    const errs = rows_(T.ERROR_LOG);
+    if (errs.length) {
+      warn(errs.length + " خطای ثبت‌شده در ErrorLogs — آخرین‌ها:");
+      errs.slice(-5).forEach(function (r) { L.push("   • [" + String(r.where) + "] " + trunc_(String(r.message), 160)); });
+    } else ok("هیچ خطایی در ErrorLogs نیست.");
+  } catch (e) { warn("خواندن ErrorLogs: " + String(e.message || e)); }
+  const report = L.join("\n");
+  try { console.log("DIAGNOSE\n" + report); } catch (e) {}
+  try { SpreadsheetApp.getUi().alert("🔍 عیب‌یابی کامل\n\n" + report); } catch (e) {}
+  return report;
 }
