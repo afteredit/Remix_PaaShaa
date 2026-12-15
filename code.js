@@ -1035,7 +1035,7 @@ function hasNavRow_(kb) {
 }
 function ensureNav_(kb, ctx) {
   if (hasNavRow_(kb)) return kb;
-  const home = String(ctx && ctx.chatId ? "" : "") + B_("🏠 خانه", "x:home");
+  const home = B_("🏠 خانه", "x:home");
   const rows = (kb.inline_keyboard || []).slice();
   rows.push([B_("⬅️ بازگشت", "x:back"), home]);
   return { inline_keyboard: rows };
