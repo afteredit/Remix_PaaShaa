@@ -88,6 +88,9 @@ function makeEnv() {
     insertSheet(n) { const s = new Sheet(n); this.sheets[n] = s; return s; }
     getId() { return "SS_FAKE"; }
     getUrl() { return "https://docs.google.com/spreadsheets/d/SS_FAKE"; }
+    // Real API: toast lives on Spreadsheet, NOT on SpreadsheetApp — mirroring
+    // reality here makes tests catch calls to the non-existent SpreadsheetApp.toast.
+    toast() {}
   }
   const ss = new Spreadsheet();
   const fmt = (d, tz, f) => {
@@ -121,8 +124,8 @@ function makeEnv() {
         },
         ButtonSet: { OK_CANCEL: "OK_CANCEL" }, Button: { OK: "OK" }
       };
-    },
-    toast() {}
+    }
+    // no toast() here on purpose: real SpreadsheetApp has none
   };
   const DriveApp = {
     getFileById() { return { makeCopy(name) { const f = { name, getUrl: () => "https://drive/" + name, getId: () => "F" + drives.length }; drives.push(f); return f; } }; },

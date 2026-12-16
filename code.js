@@ -45,7 +45,7 @@
 /* ═════════════════════════════ 00 — constants · sheet schemas · default settings · seeds ═════════════════════════════ */
 
 const APP = {
-  VERSION: "2.0.0",
+  VERSION: "2.0.1",
   BRAND: "REX REMIX",
   BOT_USERNAME: "REXREMIX_BOT",
   TZ: "Asia/Tehran",
@@ -3556,7 +3556,10 @@ function doGet(e) {
 function handleUpdate_(u) {
   const id = String((u && u.update_id) || "");
   if (id && cacheGet_("upd:" + id)) return;
-  if (id) cachePut_("upd:" + id, "1", 120);
+  // Dedup for 6h (CacheService max TTL): Telegram re-delivers a failed webhook
+  // update long after the first attempt — the old 120s window let retried
+  // deliveries produce bursts of duplicate replies.
+  if (id) cachePut_("upd:" + id, "1", 21600);
   try {
     if (u.callback_query) handleCallback_(u.callback_query);
     else if (u.message) handleMessage_(u.message);
@@ -4277,6 +4280,16 @@ function autoCutFromBytes_(fullInfo, title) {
 /* ═════════════════════════════ 190 — spreadsheet menu, setup, token, webhook, triggers, backup, health ═════════════════════════════ */
 
 // ───────────────────────────── setup, webhook, triggers ─────────────────────────────
+// Sheet-menu toast. NOTE: SpreadsheetApp has NO .toast() — the method lives on
+// the Spreadsheet object, and getActiveSpreadsheet() can be null in triggers.
+// (The old direct call threw "SpreadsheetApp.toast is not a function".)
+function uiToast_(msg, seconds) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (ss && typeof ss.toast === "function") { ss.toast(String(msg), "REX REMIX", Number(seconds) || 6); return; }
+  } catch (e) {}
+  try { if (typeof Logger !== "undefined") Logger.log(String(msg)); } catch (e) {}
+}
 function onOpen() {
   try {
     SpreadsheetApp.getUi().createMenu("🎛 REX REMIX")
@@ -4314,7 +4327,7 @@ function setupProject() {
   ensureDefaultGenres_();
   [T.EVENTS, T.ADMIN_LOGS, T.ERROR_LOG].forEach(function (n) { try { invalidate_(n); } catch (e) {} });
   styleSheets_();
-  SpreadsheetApp.toast("✅ دیتابیس REX ساخته شد. حالا توکن ربات و شناسهٔ مالک را ثبت و وب‌هوک را وصل کن.", "REX REMIX", 10);
+  uiToast_("✅ دیتابیس REX ساخته شد. حالا توکن ربات و شناسهٔ مالک را ثبت و وب‌هوک را وصل کن.", 10);
 }
 function ensureDefaultGenres_() {
   if (rows_(T.GENRES).length) return;
@@ -4431,7 +4444,7 @@ function installAllTriggers() {
   ScriptApp.newTrigger("notifWorkerJob").timeBased().everyMinutes(5).create();
   ScriptApp.newTrigger("maintenanceJob").timeBased().everyDays(1).atHour(4).create();
   try { ScriptApp.newTrigger("installAllTriggers").timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); } catch (e) {}
-  SpreadsheetApp.toast("✅ تریگرها نصب شدند.", "REX REMIX", 8);
+  uiToast_("✅ تریگرها نصب شدند.", 8);
 }
 // The minutely queue: publishes due scheduled tracks, then continues forward jobs.
 function publishQueueJob() {
@@ -4469,10 +4482,10 @@ function maintenanceJob_() {
   return n;
 }
 function maintenanceJob() { return maintenanceJob_(); }
-function runPublishQueueNow() { const n = publishQueueJob(); SpreadsheetApp.toast("صف انتشار اجرا شد: " + n + " پست", "REX REMIX", 6); }
-function runBroadcastNow() { const n = broadcastJob(); SpreadsheetApp.toast("Forward: " + n + " پیام", "REX REMIX", 6); }
-function runMaintenanceNow() { maintenanceJob_(); notifWorker_(40); SpreadsheetApp.toast("نظافت انجام شد.", "REX REMIX", 6); }
-function runBackupNow() { const u = makeBackup_(); SpreadsheetApp.toast(u ? "بکاپ ساخته شد: " + u : "بکاپ ناموفق", "REX REMIX", 8); }
+function runPublishQueueNow() { const n = publishQueueJob(); uiToast_("صف انتشار اجرا شد: " + n + " پست", 6); }
+function runBroadcastNow() { const n = broadcastJob(); uiToast_("Forward: " + n + " پیام", 6); }
+function runMaintenanceNow() { maintenanceJob_(); notifWorker_(40); uiToast_("نظافت انجام شد.", 6); }
+function runBackupNow() { const u = makeBackup_(); uiToast_(u ? "بکاپ ساخته شد: " + u : "بکاپ ناموفق", 8); }
 
 function makeBackup_() {
   try {
@@ -4491,7 +4504,7 @@ function makeBackup_() {
 // Sample data so a fresh install has something to show.
 function seedDemoData() {
   ensureSheets_();
-  if (rows_(T.TRACKS).length) { SpreadsheetApp.toast("داده وجود دارد؛ نمونه ساخته نشد.", "REX REMIX", 6); return; }
+  if (rows_(T.TRACKS).length) { uiToast_("داده وجود دارد؛ نمونه ساخته نشد.", 6); return; }
   const now = Date.now();
   [["Toxic Remix", "Big Sad 1900", "Trap"], ["Night Drive", "ELIO", "Drill"], ["Lifeline Remix", "ericdoa", "Hip Hop"]].forEach(function (s, i) {
     put_(T.TRACKS, {
@@ -4505,7 +4518,7 @@ function seedDemoData() {
       deleted_at: "", meta: "{}"
     });
   });
-  SpreadsheetApp.toast("✅ سه ریمیکس نمونه ساخته شد. (فایل‌ها را بعداً با ویزارد جایگزین کن.)", "REX REMIX", 8);
+  uiToast_("✅ سه ریمیکس نمونه ساخته شد. (فایل‌ها را بعداً با ویزارد جایگزین کن.)", 8);
 }
 // web app probe used by tests/tools
 function healthCheck() {
