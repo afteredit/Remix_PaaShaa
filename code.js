@@ -4413,12 +4413,15 @@ function connectWebhook() {
   catch (e) { ui.alert("URL ذخیره نشد: " + String(e.message || e)); return; }
   const sec = getWebhookSecret_();
   const finalUrl = url + "?ws=" + encodeURIComponent(sec);
+  // drop_pending_updates: a manual (re)connect is a deliberate troubleshooting
+  // action — flushing the stale queue prevents an hour of queued updates from
+  // arriving as a burst of duplicate replies the moment the endpoint recovers.
   const out = tg_("setWebhook", {
-    url: finalUrl, max_connections: 40, drop_pending_updates: false,
+    url: finalUrl, max_connections: 40, drop_pending_updates: true,
     allowed_updates: ["message", "callback_query", "channel_post", "edited_channel_post", "my_chat_member"],
     secret_token: sec
   });
-  if (out.ok) ui.alert("✅ وب‌هوک وصل شد.\nحالا داخل ربات /start را بزن.");
+  if (out.ok) ui.alert("✅ وب‌هوک وصل شد و صف آپدیت‌های قدیمی پاک شد.\nحالا داخل ربات /start را بزن.");
   else ui.alert("خطا در setWebhook:\n" + String(out.description || "") + "\n\n" + diagnoseToken_());
 }
 function getWebhookSecret_() {
@@ -4567,8 +4570,12 @@ function diagnoseAll() {
       if (!/\/exec(?:\?|$)/.test(url)) bad("URL وب‌هوک به /exec ختم نمی‌شود.");
       const pend = Number((wh.result.pending_update_count) || 0);
       if (pend) warn(pend + " آپدیت در صف مانده (پردازش نمی‌شوند؟).");
-      if (wh.result.last_error_message) bad("آخرین خطای تلگرام: " + wh.result.last_error_message);
-      else ok("تلگرام خطایی گزارش نکرده.");
+      if (wh.result.last_error_message) {
+        bad("آخرین خطای تلگرام: " + wh.result.last_error_message);
+        if (/302/.test(String(wh.result.last_error_message))) {
+          bad("۳۰۲ یعنی گوگل دارد تلگرام را به صفحهٔ لاگین می‌فرستد ⇒ دسترسی وب‌اپ «Anyone» نیست (یا deployment تازه هنوز منتشر نشده). Deploy → Manage deployments → ویرایش/ New deployment → Who has access: Anyone → بعد«۵) اتصال وب‌هوک».");
+        }
+      } else ok("تلگرام خطایی گزارش نکرده.");
       const sec = scriptProp_("WEBHOOK_SECRET");
       const m = url.match(/[?&]ws=([^&]+)/);
       if (sec && m && decodeURIComponent(m[1]) !== sec) {
@@ -4590,7 +4597,13 @@ function diagnoseAll() {
     const errs = rows_(T.ERROR_LOG);
     if (errs.length) {
       warn(errs.length + " خطای ثبت‌شده در ErrorLogs — آخرین‌ها:");
-      errs.slice(-5).forEach(function (r) { L.push("   • [" + String(r.where) + "] " + trunc_(String(r.message), 160)); });
+      errs.slice(-5).forEach(function (r) {
+        L.push("   • [" + String(r.where) + "] " + trunc_(String(r.message), 160) + " — " + relTime_(r.created_at));
+      });
+      const lastErr = errs[errs.length - 1];
+      if (lastErr && /InlineKeyboardButton must be an Object/.test(String(lastErr.message))) {
+        warn("جدیدترین خطا کیبورد نامعتبر است ⇒ نشانهٔ کد مستقرِ قدیمی. code.js جدید را پِیست و Deploy → New version کن، بعد /start بزن و دوباره عیب‌یابی کن.");
+      }
     } else ok("هیچ خطایی در ErrorLogs نیست.");
   } catch (e) { warn("خواندن ErrorLogs: " + String(e.message || e)); }
   const report = L.join("\n");
